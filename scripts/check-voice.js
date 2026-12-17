@@ -1,4 +1,5 @@
-// Speaks real commands with a Windows voice and checks what the engine hears.
+// Speaks real commands with two Windows voices and checks what the engine
+// hears. Noise and silence must never turn into a command.
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const { mkdtempSync, readFileSync } = require("node:fs");
@@ -6,51 +7,87 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { VoiceEngine } = require("../app/voice-engine");
 const { useBundledVoice, ready, transcribe } = require("../app/local-services");
-const { local } = require("../app/commands");
+const { wave } = require("../app/speech");
 
-const phrases = {
-  "Scroll down.": "scroll",
-  "Open calculator.": "open",
-  "Open Chrome.": "open",
-  "New tab.": "press",
-  "Open Chrome, go to YouTube and search for piano music, then play the first video.":
-    null,
-};
+const phrases = [
+  "Scroll down",
+  "Open Chrome",
+  "Open calculator",
+  "New tab",
+  "Open WhatsApp",
+  "Open Excel",
+  "Close tab",
+  "Zoom in",
+  "Click the search box",
+  "Open Chrome, go to YouTube and play some piano music",
+];
+const voices = ["Microsoft David Desktop", "Microsoft Zira Desktop"];
+const plain = (text) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z ]/g, "")
+    .trim();
+
+function speak(phrase, voice, file) {
+  execFileSync("powershell", [
+    "-NoProfile",
+    "-Command",
+    `Add-Type -AssemblyName System.Speech
+$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono')
+$s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$s.SelectVoice('${voice}')
+$s.SetOutputToWaveFile('${file}', $f); $s.Speak('${phrase}.'); $s.Dispose()`,
+  ]);
+  const wav = readFileSync(file);
+  const start = wav.indexOf("data") + 8;
+  // The app keeps a little quiet on both sides of a command.
+  const quiet = Buffer.alloc(16000);
+  return Buffer.concat([quiet, wav.subarray(start), quiet]);
+}
+function noise(level, seconds) {
+  const pcm = Buffer.alloc(seconds * 32000);
+  let seed = 7;
+  for (let i = 0; i < pcm.length; i += 2) {
+    seed = (seed * 16807) % 2147483647;
+    pcm.writeInt16LE(Math.round((seed / 2147483647 - 0.5) * level), i);
+  }
+  return pcm;
+}
 (async () => {
   const engine = useBundledVoice(VoiceEngine.find());
   assert(engine, "Run npm run voice first");
-  const dir = mkdtempSync(join(tmpdir(), "open-skydive-voice-"));
+  const hear = (pcm, language) =>
+    transcribe(wave(pcm, 16000), fetch, new AbortController().signal, language);
   const start = performance.now();
   await ready("whisper");
-  const readyMs = Math.round(performance.now() - start);
-  await new Promise((resolve) => setTimeout(resolve, 3000));
-  console.log("Voice ready in", readyMs, "ms");
+  console.log("Voice ready in", Math.round(performance.now() - start), "ms");
+  await hear(noise(0, 1), "en");
+  const file = join(
+    mkdtempSync(join(tmpdir(), "open-skydive-voice-")),
+    "speech.wav",
+  );
+  const missed = [];
   try {
-    for (const [phrase, action] of Object.entries(phrases)) {
-      const file = join(dir, "speech.wav");
-      execFileSync("powershell", [
-        "-NoProfile",
-        "-Command",
-        `Add-Type -AssemblyName System.Speech
-$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono')
-$s = New-Object System.Speech.Synthesis.SpeechSynthesizer
-$s.SetOutputToWaveFile('${file}', $f); $s.Speak('${phrase}'); $s.Dispose()`,
-      ]);
-      for (const language of ["en", "auto"]) {
-        const begin = performance.now();
-        const text = await transcribe(
-          "data:audio/wav;base64," + readFileSync(file).toString("base64"),
-          fetch,
-          new AbortController().signal,
-          language,
-        );
-        const ms = Math.round(performance.now() - begin);
-        if (!action) assert.match(text, /youtube.*piano music.*first video/i);
-        console.log(phrase, "→", text, `(${language}, ${ms} ms)`);
-        if (language === "en" && action)
-          assert.equal(local(text, "en", "win32")?.action, action, text);
+    for (const voice of voices)
+      for (const phrase of phrases) {
+        const pcm = speak(phrase, voice, file);
+        for (const language of ["en", "auto"]) {
+          const begin = performance.now();
+          const text = await hear(pcm, language);
+          const ms = Math.round(performance.now() - begin);
+          console.log(phrase, "→", text, `(${language}, ${ms} ms)`);
+          if (language === "en" && plain(text) !== plain(phrase))
+            missed.push(phrase + " → " + text);
+        }
       }
-    }
+    for (const level of [0, 300, 3000, 12000])
+      for (const seconds of [1, 2, 4])
+        for (const language of ["en", "auto"]) {
+          const text = await hear(noise(level, seconds), language);
+          if (text) missed.push(`noise ${level}, ${seconds} s → ${text}`);
+        }
+    console.log("Missed:", missed);
+    assert(missed.length <= 1 && !missed.some((m) => m.startsWith("noise")));
   } finally {
     engine.stop();
   }

@@ -7,6 +7,7 @@ const { join } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 
 const modelFile = "ggml-base-q5_1.bin";
+const detectorFile = "silero-v6.2.0.bin";
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -74,7 +75,9 @@ class VoiceEngine {
       dir,
       platform === "win32" ? "whisper-server.exe" : "whisper-server",
     );
-    return existsSync(engine.file) && existsSync(join(dir, modelFile))
+    return [engine.file, join(dir, modelFile), join(dir, detectorFile)].every(
+      existsSync,
+    )
       ? engine
       : null;
   }
@@ -113,6 +116,12 @@ class VoiceEngine {
         "--threads",
         String(Math.max(2, Math.min(6, availableParallelism() >> 1))),
         "--suppress-nst",
+        // Whisper invents sentences for noise. Only pass it real speech.
+        "--vad",
+        "--vad-model",
+        detectorFile,
+        "--vad-speech-pad-ms",
+        "200",
       ],
       { cwd: this.dir, windowsHide: true, stdio: "ignore" },
     ));
@@ -155,7 +164,7 @@ class VoiceEngine {
     wav.writeUInt32LE(32000, 40);
     const form = new FormData();
     form.append("file", new Blob([wav]), "warm.wav");
-    form.append("audio_ctx", "768");
+    form.append("audio_ctx", "512");
     form.append("language", "en");
     this.request(session.url + "/inference", {
       method: "POST",

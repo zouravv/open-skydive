@@ -24,6 +24,8 @@ cmake -S $src -B "$src/build" -A x64 `
   -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
 cmake --build "$src/build" --config Release --target whisper-server --parallel
 Copy-Item "$src/build/bin/Release/whisper-server.exe" $out -Force
+# The speech detector is part of the pinned whisper.cpp source.
+Copy-Item "$src/models/for-tests-silero-v6.2.0-ggml.bin" "$out/silero-v6.2.0.bin" -Force
 Copy-Item "$src/LICENSE" "$out/LICENSE-whisper.cpp.txt" -Force
 
 $file = Join-Path $out $model

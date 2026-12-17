@@ -41,6 +41,7 @@ test("voice starts once, only on this computer and behind a private path", async
   const { args, options } = started[0];
   assert.equal(args[args.indexOf("--host") + 1], "127.0.0.1");
   assert.equal(args[args.indexOf("--model") + 1], modelFile);
+  assert(args.includes("--vad"));
   assert.equal(options.cwd, "C:\\Voice");
   assert.match(engine.url, /^http:\/\/127\.0\.0\.1:4321\/[0-9a-f]{32}$/);
 });
@@ -85,7 +86,7 @@ test("speech requests use the included engine unless a port is set", async () =>
       "data:audio/wav;base64,AA==",
       async (url, { body }) => {
         urls.push(url);
-        assert.equal(body.get("audio_ctx"), "768");
+        assert.equal(body.get("audio_ctx"), "512");
         return Response.json({ text: " Scroll down." });
       },
       new AbortController().signal,
@@ -107,7 +108,7 @@ test("speech requests use the included engine unless a port is set", async () =>
 });
 
 test("long dictation keeps Whisper's full listening window", () => {
-  assert.equal(audioContext(2 * 32000), 768);
+  assert.equal(audioContext(2 * 32000), 512);
   assert.equal(audioContext(12 * 32000), 856);
   assert.equal(audioContext(28 * 32000), 0);
 });
