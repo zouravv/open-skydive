@@ -1,6 +1,7 @@
 const { quickCommand } = require("./languages");
 const { shortcut } = require("./shortcuts");
 const { windowsApps } = require("./windows-apps");
+const { website, address } = require("./sites");
 const folders = ["desktop", "downloads", "documents", "pictures", "videos"];
 const programs = {
   calendar: ["Calendar", "outlookcal:"],
@@ -139,11 +140,16 @@ function spoken(input) {
     .replace(/\s+/g, " ");
   return withoutCommandPrefix(text).replace(/,? please$/, "");
 }
+const phrase = (input) =>
+  withoutCommandPrefix(input.trim().replace(/[.!?]+$/, "")).replace(
+    /,? please$/i,
+    "",
+  );
 const chineseCommands = (language = "auto") =>
   ["auto", "zh", "zh-Hans", "zh-Hant"].includes(language);
 const arrows = { 左: "left", 右: "right", 上: "up", 下: "down" };
 
-function local(input, language, platform = process.platform) {
+function local(input, language, platform = process.platform, previous) {
   const typed = /^type ([\s\S]+)$/i.exec(input.trimStart());
   if (typed && typed[1].trim()) return { action: "type", text: typed[1] };
   const label = /^label ([\s\S]+)$/i.exec(input.trim());
@@ -173,7 +179,8 @@ function local(input, language, platform = process.platform) {
     )
       return { action: "open", text: name };
   }
-  const step = shortcut(text, platform);
+  // Keep the original capitals of a search.
+  const step = shortcut(text, platform) || website(phrase(input), previous);
   if (step) return step;
   // Keep punctuation keys (press primary+.) intact and accept key aliases.
   // Normalize and validate each candidate in order: the raw text, then
@@ -218,11 +225,23 @@ class LocalCommands {
           )))
     )
       return { action: "scroll", dy: previous.direction * 200 };
+    if (
+      previous &&
+      this.now() - previous.at < 15000 &&
+      /^(?:again|once more|one more time|more|keep (?:going|scrolling)|scroll more|another (?:page|one)|one more page)$/.test(
+        spoken(input),
+      )
+    )
+      return { action: "scroll", dy: previous.dy };
     return local(input, language);
   }
   completed(step) {
     if (step.action === "scroll" && step.dy)
-      this.previous = { at: this.now(), direction: Math.sign(step.dy) };
+      this.previous = {
+        at: this.now(),
+        direction: Math.sign(step.dy),
+        dy: step.dy,
+      };
   }
 }
 const actions = [
@@ -267,7 +286,7 @@ const tool = {
             text: {
               type: "string",
               description:
-                "Literal typing, label, shortcut or app name: " +
+                "Literal typing, label, shortcut, full https:// address to open or app name: " +
                 appNames.join(", "),
             },
             dy: {
@@ -296,8 +315,9 @@ function validate(steps) {
     )
       throw Error("Invalid text");
     if (a === "open") {
-      const name = appName(s.text);
-      if (!appNames.includes(name)) throw Error("Unsupported app");
+      const url = address(s.text.trim());
+      const name = url || appName(s.text);
+      if (!url && !appNames.includes(name)) throw Error("Unsupported app");
       s.text = name;
     }
     if (a === "press") {
@@ -329,7 +349,30 @@ function validate(steps) {
   }
   return steps;
 }
+// Run a whole sentence without a model when every part is a built-in command.
+// Typing needs a look at the screen first: a freshly opened app can show
+// someone's existing document.
+function sequence(parts, language, platform = process.platform) {
+  if (!parts.length || parts.length > maxSteps) return null;
+  const steps = [];
+  for (const part of parts) {
+    const step = local(part, language, platform, steps.at(-1));
+    if (!step || (step.action === "type" && parts.length > 1)) return null;
+    // The search results replace the home page opened just before them.
+    if (
+      step.action === "open" &&
+      steps.at(-1)?.action === "open" &&
+      address(steps.at(-1).text) &&
+      step.text !== steps.at(-1).text &&
+      step.text.startsWith(steps.at(-1).text)
+    )
+      steps.pop();
+    steps.push(step);
+  }
+  return steps;
+}
 module.exports = {
+  sequence,
   chineseCommands,
   spoken,
   withoutCommandPrefix,

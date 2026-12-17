@@ -256,6 +256,20 @@
                 id="autoListen"
             /></label>
             <p id="voiceNote"></p>
+            <label class="row"
+              >Start before I finish speaking<input
+                type="checkbox"
+                id="startEarly"
+                aria-describedby="earlyHint"
+            /></label>
+            <p id="earlyHint">
+              Begins with the parts you already said and adjusts as you
+              continue. Sending, deleting and buying wait for the whole
+              sentence.
+            </p>
+            <label class="row"
+              >Read answers aloud<input type="checkbox" id="speakAnswers"
+            /></label>
           </div>
         </section>
         <section id="permissionPage" hidden>
@@ -317,6 +331,18 @@
           <div class="row">
             <label>Show OpenSkydive</label><kbd id="shortcut"></kbd>
           </div>
+          <div class="row" id="talkRow">
+            <label>Hold to talk, or tap to keep listening</label
+            ><kbd id="talkShortcut"></kbd>
+          </div>
+          <label class="row" for="workMode">
+            When I ask for something
+            <select id="workMode">
+              <option value="do">Do it for me</option>
+              <option value="show">Show me where</option>
+              <option value="practice">Practice, change nothing</option>
+            </select>
+          </label>
           <label class="row" for="startAtLogin"
             >Start OpenSkydive at login<input
               type="checkbox"
@@ -373,9 +399,10 @@
             <details>
               <summary>Local commands & shortcuts</summary>
               <p>
-                Try “open calculator”, “scroll down”, “press primary+a”, “type
-                Hello”, “label Look here”, “screenshot” or “record 3”. Drag the
-                logo to move the bar. Press Esc twice to stop and hide.
+                Try “open YouTube and search for lofi”, “open calculator”,
+                “scroll down”, “press primary+a”, “type Hello”, “label Look
+                here”, “screenshot” or “record 3”. Drag the logo to move the
+                bar. Press Esc twice to stop and hide.
               </p>
             </details>
           </div>

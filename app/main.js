@@ -41,7 +41,15 @@ const {
   languageInstructions,
   whisperLanguage,
 } = require("./languages");
-const { LocalCommands, folders, programs, validate } = require("./commands");
+const {
+  LocalCommands,
+  folders,
+  programs,
+  sequence,
+  validate,
+} = require("./commands");
+const { address } = require("./sites");
+const { clauses } = require("./early");
 const { windowsApps, openWindowsApp } = require("./windows-apps");
 const Live = require("./realtime");
 const { Gemini } = require("./gemini");
@@ -352,6 +360,10 @@ function settings() {
     languages: languageCatalog(),
     preferences: config.preferences || "",
     slow: !!config.slow,
+    startEarly: config.startEarly !== false,
+    speakAnswers: !!config.speakAnswers,
+    workMode: config.workMode || "do",
+    talkShortcut,
     reviewMode: config.reviewMode || "all",
     shareControls: config.shareControls === true,
     pointerMode: pointerMode(config.pointerMode, process.platform),
@@ -708,6 +720,7 @@ async function openProgram(name) {
     if (error) throw Error("Could not open the " + name + " folder.");
     return;
   }
+  if (address(name)) return shell.openExternal(address(name));
   if (linux) return driver.launch(name);
   if (process.platform === "win32" && windowsApps.includes(name))
     return openWindowsApp(name);
@@ -727,6 +740,61 @@ async function openProgram(name) {
     });
   else await shell.openExternal(target);
 }
+// Continue as soon as the opened window is ready, not after a fixed wait.
+async function opened(name, active) {
+  if (process.platform !== "win32") return delay(220);
+  const before = previousWindow;
+  const until = Date.now() + (address(name) ? 900 : 1500);
+  while (Date.now() < until && active()) {
+    const now = driver.active?.();
+    if (now && now !== before && !bar.isFocused()) return delay(180);
+    await delay(40);
+  }
+}
+let previousWindow;
+// Watch the screen instead of guessing how long a page needs. A video never
+// stops changing, so there is a limit.
+async function settle(active) {
+  await delay(150);
+  if (compositor) return delay(250);
+  let frame = await media("frame");
+  for (let i = 0; i < 12 && active(); i++) {
+    await delay(150);
+    const next = await media("frame");
+    if (i && patchMatches(frame, next, { action: "wait" })) return;
+    frame = next;
+  }
+}
+// “Show me where” only points, and “Practice” only says what it would do.
+const rehearsing = () =>
+  ["show", "practice"].includes(config.workMode) ? config.workMode : null;
+function rehearse(steps, localOnly) {
+  const marks = steps.filter((s) =>
+    ["label", "box", "line"].includes(s.action),
+  );
+  marks.forEach(mark);
+  if (marks.length === steps.length) return "";
+  if (rehearsing() === "show")
+    return localOnly
+      ? tr("“Show me where” is on. Change it in Preferences to run commands.")
+      : "Not run. Only label, box and line work now. Mark where the user should click and explain the steps in your answer.";
+  const text = steps
+    .filter((s) => !marks.includes(s))
+    .map((s) =>
+      [s.action.replaceAll("_", " "), s.text].filter(Boolean).join(" "),
+    )
+    .join(", ");
+  const target = steps.find((s) => s.x != null && !marks.includes(s));
+  mark({
+    action: "label",
+    text: text.slice(0, 80),
+    x: target?.x ?? 500,
+    y: target?.y ?? 400,
+  });
+  return localOnly
+    ? tr("Practice: {steps}. Nothing was changed.", { steps: text })
+    : "Practice mode. Nothing was changed, so the screen stays the same. List the remaining steps in your answer and stop.";
+}
 let executing;
 async function act(steps, localOnly = false) {
   validate(steps);
@@ -737,6 +805,11 @@ async function act(steps, localOnly = false) {
 async function runBatch(steps, localOnly, resolveStep) {
   if (executing === epoch || reviewing())
     throw Error("Paused · Another action is pending.");
+  if (rehearsing()) {
+    if (resolveStep)
+      throw Error(tr("Choose “Do it for me” in Preferences to run a workflow."));
+    return rehearse(steps, localOnly);
+  }
   const token = (executing = epoch);
   try {
     return await execute(steps, localOnly, resolveStep);
@@ -765,6 +838,9 @@ async function execute(steps, localOnly, resolveStep) {
     result = "",
     keyWindow = null;
   const check = async (reviewed = false) => {
+    if (token !== epoch) throw Error("Cancelled");
+    // Someone is adding to the request. Wait for their words.
+    if (live?.held) await live.held;
     if (token !== epoch) throw Error("Cancelled");
     if (mode === "relaxed") await yieldToUser(() => token === epoch, keyWindow);
     const current = await cursor();
@@ -871,14 +947,16 @@ async function execute(steps, localOnly, resolveStep) {
       continue;
     }
     if (a === "open") {
+      previousWindow = driver.active?.();
       await openProgram(s.text);
-      if (!localOnly) await delay(220);
+      if (!localOnly || index < steps.length - 1)
+        await opened(s.text, () => token === epoch);
       await verify();
       if (guard.unverified) break;
       continue;
     }
     if (a === "wait") {
-      await delay(400);
+      await settle(() => token === epoch);
       continue;
     }
     if (mac && !systemPreferences.isTrustedAccessibilityClient(false))
@@ -1058,7 +1136,14 @@ function connect() {
     audioEnabled: !!config.routerAudio,
     localVoice: mode === "chatgpt" && !!config.localVoice,
     language: languageCode(config.language),
-    preferences: [languageInstructions(config.language), config.preferences]
+    preferences: [
+      languageInstructions(config.language),
+      config.preferences,
+      rehearsing() === "show" &&
+        "Guide mode: never act. Use only label, box and line to show where to click, then explain the steps in your answer.",
+      rehearsing() === "practice" &&
+        "Practice mode: nothing you call runs. Describe the steps you would take.",
+    ]
       .filter(Boolean)
       .join("\n"),
     cancel,
@@ -1076,7 +1161,18 @@ function connect() {
     },
     act: (steps, localOnly) =>
       act(steps, !!localOnly && !steps.some((s) => needsReview(s))),
-    done: finish,
+    early: config.startEarly !== false,
+    direct: (text) =>
+      isWorkflow(text) ||
+      numberCommand(text, numbers.active, config.language) !== undefined ||
+      !!pointTarget(text, config.language),
+    free: (step) => !rehearsing() && !(needsReview(step) && guard.asks(step)),
+    stuck: () => guard.unverified,
+    done: (message) => {
+      finish(message);
+      if (config.speakAnswers && !/^(?:Done\b|Marked$|Stopped$)/.test(message))
+        ui("say", message);
+    },
     preview: () => visibility?.restore(),
     error: (message) => {
       stop(message);
@@ -1185,6 +1281,34 @@ ipcMain.on("finishSpeech", (event) => {
   if (event.sender === bar?.webContents && voice && !reviewing())
     live?.speech?.finish?.();
 });
+// Tap to start or stop listening. Hold to talk and let go when finished.
+let talkShortcut = "";
+async function talk() {
+  if (!bar || bar.isDestroyed() || reviewing()) return;
+  if (voice) return stop();
+  if (!config.onboarded) return show();
+  if (!bar.isFocused()) previous = driver.active?.();
+  if (!bar.isVisible()) bar.showInactive();
+  ui("talk");
+  if (!driver.held) return;
+  const start = Date.now();
+  while (driver.held() && Date.now() - start < 350) await delay(20);
+  if (!driver.held()) return;
+  while (driver.held()) {
+    if (live?.speech) live.speech.held = true;
+    await delay(20);
+  }
+  const speech = live?.speech;
+  if (!speech?.held) return;
+  speech.held = false;
+  if (!voice) return;
+  // Include the end of the last word.
+  await delay(120);
+  if (!voice || live?.speech !== speech) return;
+  if (!speech.finish()) return stop();
+  voice = false;
+  ui("mute");
+}
 ipcMain.on("hide", () => {
   stop();
   if (!bar.isDestroyed()) bar.hide();
@@ -1278,18 +1402,25 @@ ipcMain.handle("voice", async (_, automatic = false) => {
     }
   }
   voice = true;
+  client.warm?.();
   ui("busy", false);
   tray.setToolTip(listeningTip());
   watchEscape();
   status(tr("Listening…"));
   return { capture: !compositor, rate: client.rate || 24000 };
 });
+// Wait for a follow-up that is being typed.
+ipcMain.on("drafting", (event, writing) => {
+  if (event.sender !== bar?.webContents) return;
+  if (writing && live?.early && live.working) live.hold();
+  else live?.resume?.(true);
+});
 // Prepare the local CLI during typing. No microphone, frames or prompt are sent.
 ipcMain.on("warm", () => {
   if (
     waylandOnly ||
     !configured() ||
-    provider() !== "chatgpt" ||
+    !["chatgpt", "claude"].includes(provider()) ||
     live ||
     busy ||
     voice
@@ -1297,6 +1428,7 @@ ipcMain.on("warm", () => {
     return;
   try {
     const candidate = connect();
+    candidate.warm?.();
     const report = candidate.error;
     candidate.error = (message) => {
       if (busy || voice) report(message);
@@ -1340,6 +1472,8 @@ function runWorkflow(input, voice) {
 // to model requests, numbered controls or the normal desktop driver.
 async function waylandCommand(event, input) {
   if (!bar?.isFocused() || event.sender !== bar.webContents) return;
+  if (rehearsing())
+    return status(tr("Choose “Do it for me” in Preferences to run commands."));
   const step = shortcuts.match(input, config.language);
   if (!["scroll", "copy_region", "open", "label"].includes(step?.action))
     return status(tr(localOnlyMessage));
@@ -1398,10 +1532,19 @@ ipcMain.on("command", async (event, input) => {
       : { action: "numbers", command };
   const target = !step && pointTarget(input, config.language);
   const saved = isWorkflow(input);
+  // “Open YouTube and search for lofi” needs no model.
+  const steps = step
+    ? [step]
+    : !target && !saved && sequence(clauses(input), config.language);
   // File operations stay local on GNOME. Replay still requests sharing.
   const localWorkflow = driver.gnome && saved && managesWorkflows(input);
-  if (!saved && !step && !configured() && !target) {
+  if (!saved && !steps && !configured() && !target) {
     ui("setup", input);
+    return;
+  }
+  // A follow-up changes the task that is already running.
+  if (command === undefined && !saved && !target && live?.amend?.(input)) {
+    if (bar.isFocused()) await release();
     return;
   }
   if (live) live.interrupt();
@@ -1431,15 +1574,16 @@ ipcMain.on("command", async (event, input) => {
       const { signal } = guard;
       const result = await runWorkflow(input, false);
       if (token === epoch && !signal.aborted) finish(result);
-    } else if (step) {
-      if (!["label", "open", "record"].includes(step.action)) await delay(35);
+    } else if (steps) {
+      if (!["label", "open", "record"].includes(steps[0].action))
+        await delay(35);
       if (token !== epoch) return;
       const result =
-        step.action === "numbers"
+        step?.action === "numbers"
           ? await navigate(step.command)
-          : await act([step], true);
+          : await act(steps, true);
       if (token === epoch) {
-        shortcuts.completed(step);
+        shortcuts.completed(steps.at(-1));
         finish(result || tr("Done"));
       }
     } else {
@@ -1629,6 +1773,12 @@ else
           : globalShortcut.register("Alt+Space", toggle)
             ? "Alt + Space"
             : tr("Tray only");
+    if (
+      !driver.gnome &&
+      !waylandOnly &&
+      globalShortcut.register("Control+Shift+Space", talk)
+    )
+      talkShortcut = "Ctrl + Shift + Space";
     tray = new Tray(
       nativeImage
         .createFromPath(path.join(__dirname, "../assets/tray.png"))

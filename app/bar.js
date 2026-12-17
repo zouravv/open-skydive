@@ -155,8 +155,17 @@ input.onkeydown = (e) => {
   if (voice && !input.value.trim()) sky.send("finishSpeech");
   else $("command").requestSubmit();
 };
+let draftTimer;
+// An abandoned draft must not hold up a running task.
+function drafting(writing) {
+  clearTimeout(draftTimer);
+  if (!busy || prefs?.wayland) return;
+  sky.send("drafting", writing);
+  if (writing) draftTimer = setTimeout(() => drafting(false), 8000);
+}
 input.oninput = (event) => {
   watchDictation(event);
+  drafting(!!input.value.trim());
   refresh();
   if (!prefs?.wayland && input.value.length === 1 && $("settings").hidden)
     sky.send("warm");
@@ -196,14 +205,34 @@ function releaseDisplay() {
   frameCanvas.width = 0;
   opening = null;
 }
-function reset() {
-  release();
+function closeMicrophone() {
   clearTimeout(audioTimer);
   context?.close();
   context = null;
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
-  voice = audioReady = busy = false;
+  voice = audioReady = false;
+}
+const speaker = globalThis.speechSynthesis;
+// Read with a voice installed on this computer. Online voices would send the
+// answer to another service.
+function say(text) {
+  if (!speaker) return;
+  speaker?.cancel();
+  const lang = input.lang || navigator.language;
+  const voices = speaker.getVoices().filter((v) => v.localService);
+  const reader =
+    voices.find((v) => v.lang.startsWith(lang.slice(0, 2))) || voices[0];
+  if (!reader) return;
+  const words = new SpeechSynthesisUtterance(text.slice(0, 600));
+  words.voice = reader;
+  speaker.speak(words);
+}
+function reset() {
+  release();
+  speaker?.cancel();
+  closeMicrophone();
+  busy = false;
   $("approval").hidden = true;
   preview("");
   refresh();
@@ -255,7 +284,8 @@ async function startVoice(automatic) {
       audioReady = true;
       refresh();
     }
-    sky.send("audio", data);
+    // Do not answer our own voice.
+    if (!speaker?.speaking) sky.send("audio", data);
   };
   context
     .createMediaStreamSource(stream)
@@ -270,7 +300,9 @@ $("command").onsubmit = async (e) => {
   if (input.value.trim()) {
     clearTimeout(startErrorTimer);
     clearTimeout(dictationTimer);
+    clearTimeout(draftTimer);
     dictating = false;
+    speaker?.cancel();
     preview(input.value.trim());
     sky.send("command", input.value);
     input.value = "";
@@ -419,6 +451,17 @@ sky.on("ui", async (name, data) => {
       if (data && !$("whisperHelp").hidden) status("");
       if (busy && !data && !voice) preview("");
       busy = data;
+      refresh();
+      break;
+    case "say":
+      say(data);
+      break;
+    case "talk":
+      speaker?.cancel();
+      if (!voice) beginVoice();
+      break;
+    case "mute":
+      closeMicrophone();
       refresh();
       break;
     case "reset":

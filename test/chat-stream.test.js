@@ -257,7 +257,7 @@ test("oversized streams stop before buffering an unterminated event", async () =
 
 for (const Provider of [OpenRouter, Vercel]) {
   test(
-    Provider.label + " runs a finished call before EOF and sends a fresh frame",
+    Provider.label + " runs each step as it arrives and sends a fresh frame",
     async () => {
       const first = streaming(),
         next = streaming();
@@ -291,7 +291,8 @@ for (const Provider of [OpenRouter, Vercel]) {
       first.send(delta(calls(tool(args))));
       await new Promise(setImmediate);
       assert.equal(requests[0].stream, true);
-      assert.deepEqual(actions, []);
+      // The reply has not finished, but its step is complete.
+      assert.deepEqual(actions, [JSON.parse(args).steps]);
 
       // Neither provider connection ever sends [DONE] or closes on its own.
       first.send(finish);

@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { folders, programs } = require("../commands");
+const { address } = require("../sites");
 const { windowsApps, openWindowsApp } = require("../windows-apps");
 
 const folderNames = {
@@ -51,6 +52,11 @@ function createOpen({
       // explorer.exe exits with 1 even on success, so don't wait on it.
       if (mac) await exec(launcher, [dir]);
       else await detach(launcher, [dir], run);
+      return;
+    }
+    if (address(name)) {
+      if (mac) await exec(launcher, [address(name)]);
+      else await detach(launcher, [address(name)], run);
       return;
     }
     // The same allowlisted launcher as the app, so validate() and open agree.

@@ -16,6 +16,8 @@ Talk to your computer and it clicks, types and opens apps for you. OpenSkydive i
 
 Voice is included. Your speech is turned into text on your computer, so there is nothing else to set up.
 
+OpenSkydive starts before you finish. Say “open YouTube and play some lofi” and YouTube opens while you are still talking. Keep talking to change or add to a task, or say “stop”.
+
 The installer isn't code signed yet, so Windows may warn you. If Smart App Control blocks it, leave that protection on and run from source instead.
 
 ## Run from source

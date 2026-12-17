@@ -1,5 +1,7 @@
 const { WhisperGateway } = require("./vercel");
 const { validModel } = require("./providers");
+const { events, IncompleteResponseError } = require("./chat-stream");
+const { tool } = require("./commands");
 
 const base = "https://api.anthropic.com/v1";
 const headers = (key) => ({
@@ -92,9 +94,12 @@ function toClaude(body, replies = new Map()) {
     max_tokens: 8192,
     system: system.join("\n"),
     messages,
+    ...(body.stream ? { stream: true } : {}),
     ...(body.tools
       ? {
           tools: body.tools.map(({ function: f }) => ({
+            // Send each step as it is written instead of the finished list.
+            ...(body.stream ? { eager_input_streaming: true } : {}),
             name: f.name,
             description: f.description,
             input_schema: f.parameters,
@@ -106,7 +111,51 @@ function toClaude(body, replies = new Map()) {
   };
 }
 
+// Rebuild the reply from its stream and report steps while they are written.
+async function readClaude(res, signal, onArguments, onText) {
+  if (!/^\s*text\/event-stream/i.test(res.headers?.get?.("content-type") ?? ""))
+    return res.json();
+  const content = [];
+  const inputs = [];
+  let stop;
+  for await (const event of events(res.body, signal)) {
+    if (event.type === "error" || event.error)
+      throw Error("The model stream failed.");
+    if (event.type === "content_block_start") {
+      content[event.index] = { ...event.content_block };
+      inputs[event.index] = "";
+    } else if (event.type === "content_block_delta") {
+      const { delta, index } = event;
+      const block = content[index];
+      if (!block) throw Error("Invalid Claude response.");
+      if (delta.type === "text_delta") {
+        block.text += delta.text;
+        onText?.(block.text);
+      } else if (delta.type === "thinking_delta")
+        block.thinking = (block.thinking ?? "") + delta.thinking;
+      else if (delta.type === "signature_delta")
+        block.signature = delta.signature;
+      else if (delta.type === "input_json_delta") {
+        inputs[index] += delta.partial_json;
+        if (block.name === tool.name) onArguments?.(inputs[index]);
+      }
+    } else if (event.type === "message_delta")
+      stop = event.delta?.stop_reason ?? stop;
+    else if (event.type === "message_stop") break;
+  }
+  if (!stop) throw new IncompleteResponseError("The reply ended early.");
+  for (const [i, block] of content.entries())
+    if (block?.type === "tool_use" && stop === "tool_use")
+      try {
+        block.input = JSON.parse(inputs[i] || "{}");
+      } catch {
+        throw Error("Invalid tool arguments from Claude.");
+      }
+  return { content: content.filter(Boolean), stop_reason: stop };
+}
+
 class Claude extends WhisperGateway {
+  static stream = true;
   static label = "Claude";
   static endpoint = base + "/messages";
 
@@ -126,7 +175,14 @@ class Claude extends WhisperGateway {
           ? { ok: false, status: 402 }
           : res;
       }
-      const reply = await res.json();
+      const reply = await readClaude(
+        res,
+        init.signal,
+        (text) => this.onArguments?.(text),
+        (text) => {
+          if (!init.signal?.aborted) this.status?.(text);
+        },
+      );
       if (!Array.isArray(reply?.content))
         throw Error("Invalid Claude response.");
       // Never act on a tool call that was cut off or declined.
@@ -172,6 +228,18 @@ class Claude extends WhisperGateway {
         ],
       });
     });
+  }
+  // Open the connection while someone is still talking.
+  warm() {
+    if (Date.now() - (this.warmed ?? 0) < 4000) return;
+    this.warmed = Date.now();
+    this.request(base + "/models?limit=1", {
+      headers: headers(this.key),
+      signal: AbortSignal.timeout(5000),
+      redirect: "error",
+    })
+      .then((res) => res.text?.())
+      .catch(() => {});
   }
 }
 module.exports = { Claude, claudeModels, toClaude, blocks };

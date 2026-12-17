@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("sky", {
         "finishSpeech",
         "command",
         "warm",
+        "drafting",
       ].includes(name)
     )
       ipc.send(name, ...args);

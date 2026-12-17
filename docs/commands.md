@@ -159,3 +159,26 @@ Numbered selections always require approval. Switching providers or changing the
 After an input that should affect the screen, OpenSkydive checks for a visible response. For a click with coordinates it checks the area around the click, so an animation elsewhere doesn't count as feedback. If that area stays the same after a second sample, OpenSkydive skips dependent steps and asks the model to inspect the new image. The click may have worked elsewhere on the screen. A changed image alone cannot prove that a payment, save or other operation succeeded. Check the result in the app.
 
 **Share control names with the model** in **Settings → Preferences** is optional. It can help distinguish similar targets. Check [what gets shared](../SECURITY.md#active-window-controls) before turning it on.
+
+## Start while you speak
+
+With built-in voice or local Whisper, OpenSkydive follows your words as you say them.
+
+- A finished instruction starts as soon as another one follows it. Opening apps and known sites, switching tabs and scrolling need no model.
+- The model starts thinking in the short pause after a sentence. Each step runs as soon as it is written.
+- Clicks and typing wait until you finish, unless they belong to a finished instruction and you turned approvals off for them. Sending, deleting, buying and similar requests always wait for the whole sentence.
+- Talk or type during a task to change it. Work pauses until the new words are clear. Noise lets it continue. “Stop” ends it.
+
+Starting early can use extra model requests when a sentence changes. Turn it off in **Settings → Voice**. Realtime connections and a ChatGPT plan handle speech themselves and do not use this setting.
+
+On Windows, hold **Ctrl + Shift + Space** to talk and let go when you finish. A quick tap keeps listening.
+
+## Websites and searches
+
+Try **open YouTube**, **go to Gmail**, **search YouTube for lofi**, **google weather in Delhi** or **open example.com**. “Open YouTube and search for lofi” opens the results directly. **Again** repeats the last scroll.
+
+A model can also open a public web address. Addresses other than a known site’s own pages follow your action approval setting. Local network addresses, ports and addresses with sign-in details are refused.
+
+## Show me where and practice
+
+In **Settings → Preferences**, **Show me where** only marks the screen and explains. **Practice** says what it would do and changes nothing.

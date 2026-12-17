@@ -477,11 +477,15 @@ test("open accepts listed programs in any case and common aliases", () => {
   }
 });
 
-test("open still rejects web addresses and anything unlisted", () => {
+test("open only accepts public web addresses and listed names", () => {
   for (const text of [
     "YouTube",
     "youtube.com",
-    "https://www.youtube.com/",
+    "http://192.168.0.1/",
+    "https://user:password@example.com/",
+    "https://example.com:8443/",
+    "https://router.local/",
+    "http://localhost/",
     "chrome.exe",
     "/tmp",
     "__proto__",

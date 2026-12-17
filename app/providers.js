@@ -2,6 +2,7 @@ const { languageCode } = require("./languages");
 const { localModel, studioId } = require("./local-services");
 const { normalizeBaseUrl } = require("./gateway-url");
 const reviewModes = ["all", "clicks", "never"];
+const workModes = ["do", "show", "practice"];
 const names = {
   api: "OpenAI",
   vercel: "Vercel AI Gateway",
@@ -167,6 +168,11 @@ function saveConfig(config, prefs, storage, env = process.env) {
     provider: id,
     models: { ...config.models, [id]: model },
     slow: !!prefs.slow,
+    startEarly: (prefs.startEarly ?? config.startEarly) !== false,
+    speakAnswers: !!(prefs.speakAnswers ?? config.speakAnswers),
+    workMode: workModes.includes(prefs.workMode)
+      ? prefs.workMode
+      : config.workMode || "do",
     reviewMode: reviewModes.includes(prefs.reviewMode)
       ? prefs.reviewMode
       : reviewModes.includes(config.reviewMode)

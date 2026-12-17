@@ -101,7 +101,13 @@ function appendTool(call, part) {
   if (part.extra_content != null) call.extra_content = part.extra_content;
 }
 
-async function readMessage(response, signal, onText, label = "the model") {
+async function readMessage(
+  response,
+  signal,
+  onText,
+  label = "the model",
+  onArguments,
+) {
   const type = response.headers?.get?.("content-type") ?? "";
   if (!/^\s*text\/event-stream\s*(?:;|$)/i.test(type)) {
     signal?.throwIfAborted();
@@ -190,6 +196,10 @@ async function readMessage(response, signal, onText, label = "the model") {
           function: { name: "", arguments: "" },
         };
         appendTool(call, delta.tool_calls[0]);
+        // Steps run one at a time while the rest is written, each with its
+        // own checks. Nothing from another tool is ever offered.
+        if (call.function.name === "desktop")
+          onArguments?.(call.function.arguments);
       }
     }
     if (delta.content) onText?.(message.content);
@@ -213,4 +223,4 @@ async function readMessage(response, signal, onText, label = "the model") {
   throw new IncompleteResponseError("The model response ended early.");
 }
 
-module.exports = { readMessage, IncompleteResponseError };
+module.exports = { readMessage, events, IncompleteResponseError };

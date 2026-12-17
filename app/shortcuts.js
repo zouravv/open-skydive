@@ -19,6 +19,21 @@ const keys = {
   "actual size": "primary+0",
   "page down": "pagedown",
   "page up": "pageup",
+  refresh: "primary+r",
+  reload: "primary+r",
+  "refresh the page": "primary+r",
+  "reload the page": "primary+r",
+  "refresh this page": "primary+r",
+  "reload this page": "primary+r",
+  undo: "primary+z",
+  "undo that": "primary+z",
+  "close tab": "primary+w",
+  "close the tab": "primary+w",
+  "close this tab": "primary+w",
+  "new window": "primary+n",
+  "open a new window": "primary+n",
+  "save the file": "primary+s",
+  "save this file": "primary+s",
   "select all": "primary+a",
   "copy selection": "primary+c",
   "copy the selection": "primary+c",
@@ -69,6 +84,19 @@ function shortcut(text, platform) {
         ? 600
         : Number(amount);
     return { action: "scroll", dy: direction === "up" ? -dy : dy };
+  }
+  // A page leaves a little overlap so the next line is easy to find.
+  const page =
+    /^scroll (up|down) (?:(half a|half|a|one|two|three|four|five|\d)(?: (?:full|whole))? (?:page|screen)s?|(a lot))$/.exec(
+      text,
+    );
+  if (page) {
+    const [, direction, size, lots] = page;
+    const count =
+      { "half a": 0.5, half: 0.5, a: 1, one: 1, two: 2, three: 3 }[size] ??
+      ({ four: 4, five: 5 }[size] || Number(size));
+    const dy = lots ? 1500 : Math.min(3000, Math.round(900 * count));
+    if (dy > 0) return { action: "scroll", dy: direction === "up" ? -dy : dy };
   }
   if (/^(?:right|double)[ -]click$/.test(text))
     return {

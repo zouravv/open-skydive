@@ -1,4 +1,5 @@
 const { hasBundledVoice } = require("./local-services");
+const { unfinished } = require("./early");
 // The renderer sends 20 ms mono PCM16 blocks at the provider’s native rate.
 function wave(data, rate = 24000) {
   const h = Buffer.alloc(44);
@@ -30,7 +31,7 @@ function noTranscript(client) {
 class Speech {
   constructor(start, submit, prepare, rate = 24000) {
     this.rate = rate;
-    this.pauseBlocks = 18;
+    this.pauseBlocks = this.limit = 18;
     this.prepare = prepare;
     this.start = start;
     this.submit = submit;
@@ -40,13 +41,21 @@ class Speech {
   // someone is still talking and allow a natural pause inside a sentence.
   useLocalTranscription(recognize, onPartial, smooth = hasBundledVoice()) {
     this.smooth = smooth;
-    this.pauseBlocks = smooth ? 35 : 13;
+    this.pauseBlocks = this.limit = smooth ? 35 : 13;
     this.recognize = recognize;
     this.onPartial = onPartial;
   }
   discardTranscript() {
     this.pending?.controller.abort();
     this.pending = null;
+    this.limit = this.pauseBlocks;
+  }
+  // The words are known before the pause is over. Let a task start on them,
+  // and wait less when the sentence sounds complete or longer when it doesn't.
+  paused(pending, text) {
+    if (this.pending !== pending || !text?.trim() || !this.onPause) return;
+    if (this.smooth) this.limit = unfinished(text) ? 60 : 25;
+    this.onPause(text.trim());
   }
   discardPartial() {
     this.partialRequest?.controller.abort();
@@ -147,9 +156,13 @@ class Speech {
             },
           );
           this.pending = pending;
+          pending.result.then((text) => this.paused(pending, text));
         }
       }
-      if (this.quiet >= this.pauseBlocks || this.parts.length >= 1500) {
+      if (
+        (this.quiet >= this.limit && !this.held) ||
+        this.parts.length >= 1500
+      ) {
         this.finish();
       }
     }

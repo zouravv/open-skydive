@@ -7,6 +7,7 @@ const uncertainClick =
   "No visible change near the click. Inspect the new image for effects elsewhere. Do not repeat the click or assume it worked.";
 const changed =
   "The screen changed. Check the result in the new image before continuing.";
+const { address, trusted } = require("../sites");
 const safeKey =
   /^(?:tab|shift\+tab|escape|left|right|up|down|home|end|pageup|pagedown|primary\+[lfta=\-1-9]|ctrl\+(?:shift\+)?tab)$/i;
 
@@ -24,6 +25,12 @@ function needsReview(step) {
   // A control's name comes from the active app and cannot establish intent.
   if (step.action.includes("click")) return true;
   if (step.action === "press") return !safeKey.test(step.text);
+  // Well-known sites open like an app. Any other address could carry details
+  // from the screen to an unknown site.
+  if (step.action === "open") {
+    const url = address(step.text);
+    return !!url && !trusted(url);
+  }
   return ["record", "copy_region", "type"].includes(step.action);
 }
 const mutates = (s) =>
