@@ -114,6 +114,12 @@ function updateLanguage() {
           : tr(
               "Applies to commands and replies. Voice support depends on the model.",
             );
+  if (!entry && prefs.bundledVoice && usesWhisper()) {
+    $("languageHint").hidden = false;
+    $("languageHint").textContent = tr(
+      "Choose your language to make voice faster and more accurate.",
+    );
+  }
   const examples = $("languageExamples");
   examples.hidden = !entry?.examples;
   examples.replaceChildren();

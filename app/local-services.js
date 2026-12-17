@@ -208,6 +208,7 @@ async function discover(provider, request = fetch, checkSpeech = true) {
 // Short utterances in these scripts are prone to homophones and romanization.
 // Use nouns only. An echoed hint must never be an executable command.
 const vocabulary = {
+  en: "Chrome, YouTube, Gmail, WhatsApp, Excel, Word, Notepad, calculator, settings.",
   ar: "الحاسوب، الآلة الحاسبة، المتصفح، البريد، الإعدادات، التقويم.",
   hi: "डेस्कटॉप, कैलकुलेटर, ब्राउज़र, ईमेल, सेटिंग्स, कैलेंडर।",
   ja: "デスクトップ、電卓、ブラウザ、メール、設定、カレンダー。",
@@ -225,7 +226,7 @@ function timeoutError(error, signal, ms, text, tr) {
 const whisperTimeout = 30000;
 function audioContext(bytes) {
   const seconds = bytes / 32000; // 16 kHz, 16-bit mono
-  const steps = Math.max(512, Math.ceil(seconds * 50) + 192);
+  const steps = Math.max(768, Math.ceil(seconds * 50) + 256);
   return steps < 1500 ? steps : 0;
 }
 async function transcribe(wav, request, signal, language, tr) {

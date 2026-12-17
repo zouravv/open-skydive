@@ -85,7 +85,7 @@ test("speech requests use the included engine unless a port is set", async () =>
       "data:audio/wav;base64,AA==",
       async (url, { body }) => {
         urls.push(url);
-        assert.equal(body.get("audio_ctx"), "512");
+        assert.equal(body.get("audio_ctx"), "768");
         return Response.json({ text: " Scroll down." });
       },
       new AbortController().signal,
@@ -107,7 +107,7 @@ test("speech requests use the included engine unless a port is set", async () =>
 });
 
 test("long dictation keeps Whisper's full listening window", () => {
-  assert.equal(audioContext(2 * 32000), 512);
-  assert.equal(audioContext(10 * 32000), 692);
+  assert.equal(audioContext(2 * 32000), 768);
+  assert.equal(audioContext(12 * 32000), 856);
   assert.equal(audioContext(28 * 32000), 0);
 });

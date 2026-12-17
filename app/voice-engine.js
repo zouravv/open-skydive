@@ -155,7 +155,7 @@ class VoiceEngine {
     wav.writeUInt32LE(32000, 40);
     const form = new FormData();
     form.append("file", new Blob([wav]), "warm.wav");
-    form.append("audio_ctx", "512");
+    form.append("audio_ctx", "768");
     form.append("language", "en");
     this.request(session.url + "/inference", {
       method: "POST",

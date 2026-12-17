@@ -295,6 +295,8 @@ const korean = {
   Voice: "음성",
   Access: "접근 권한",
   Quit: "종료",
+  "Choose your language to make voice faster and more accurate.":
+    "언어를 선택하면 음성 인식이 더 빠르고 정확해집니다.",
   "Whisper ready": "Whisper 준비됨",
   "Whisper ready. Press the microphone to start.":
     "Whisper가 준비되었습니다. 마이크를 눌러 시작하세요.",
@@ -696,6 +698,8 @@ const simplifiedChinese = {
   Voice: "语音",
   Access: "权限",
   Quit: "退出",
+  "Choose your language to make voice faster and more accurate.":
+    "选择您的语言，语音识别会更快、更准确。",
   "Whisper ready": "Whisper 已就绪",
   "Whisper ready. Press the microphone to start.":
     "Whisper 已就绪。点击麦克风开始说话。",
@@ -1193,6 +1197,8 @@ const traditionalChinese = {
   Voice: "語音",
   Access: "權限",
   Quit: "結束",
+  "Choose your language to make voice faster and more accurate.":
+    "選擇您的語言，語音辨識會更快、更準確。",
   "Whisper ready": "Whisper 已就緒",
   "Whisper ready. Press the microphone to start.":
     "Whisper 已就緒。按一下麥克風開始說話。",
