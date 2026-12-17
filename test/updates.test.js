@@ -1,0 +1,304 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { Updates, findUpdate, verifyManifest } = require("../app/updates");
+const { translate } = require("../app/i18n");
+const release = (version, ...names) => ({
+  tag_name: "v" + version,
+  assets: names.map((name) => ({
+    name: name.startsWith("latest")
+      ? name
+      : "OpenSkydive-" + version + "-" + name,
+    state: "uploaded",
+  })),
+});
+const mac = release("0.10.1", "mac-arm64.zip", "latest-mac.yml");
+const manifest = {
+  version: "0.10.1",
+  files: [
+    {
+      url: "OpenSkydive-0.10.1-mac-arm64.zip",
+      sha512: Buffer.alloc(64).toString("base64"),
+    },
+  ],
+};
+test("updates select the newest stable platform and architecture, even for split releases", () => {
+  const list = [
+    { ...mac, draft: true, tag_name: "v1.0.0" },
+    { ...mac, prerelease: true, tag_name: "v2.0.0" },
+    release("4.0.0-beta", "mac-arm64.zip"),
+    release("0.9.9", "mac-arm64.zip"),
+    mac,
+    release(
+      "0.9.1",
+      "win-x64-Setup.exe",
+      "latest.yml",
+      "linux-x64.AppImage",
+      "latest-linux.yml",
+    ),
+  ];
+  const latest = (os, arch = "x64", version = "0.8.3") =>
+    findUpdate(list, version, os, arch);
+  assert.equal(latest("darwin", "arm64").version, "0.10.1");
+  assert.equal(latest("darwin"), undefined);
+  assert.equal(latest("darwin", "arm64", "0.10.1"), undefined);
+  assert.equal(latest("win32").version, "0.9.1");
+  assert.ok(latest("linux").automatic);
+  assert.equal(latest("linux", "arm64"), undefined);
+  assert.equal(latest("win32", "x64", "1.0.1"), undefined);
+  assert.equal(
+    findUpdate([release("0.8.8", "linux-x64.tar.gz")], "0.8.0", "linux", "x64")
+      .automatic,
+    false,
+  );
+});
+test("manifest must match the selected version, filename and SHA-512 format", () => {
+  const target = findUpdate([mac], "0.6.1", "darwin", "arm64");
+  verifyManifest(manifest, target);
+  for (const bad of [
+    { version: "1.0.0" },
+    { files: [] },
+    { files: [{ ...manifest.files[0], sha512: "" }] },
+    {
+      files: [
+        ...manifest.files,
+        {
+          url: "https://example.org/foo.zip",
+          sha512: manifest.files[0].sha512,
+        },
+      ],
+    },
+  ])
+    assert.throws(() => verifyManifest({ ...manifest, ...bad }, target));
+});
+function fixture(answers, overrides = {}) {
+  const events = [];
+  const engine = {
+    on() {},
+    setFeedURL(o) {
+      events.push(o.url);
+    },
+    checkForUpdates: async () => ({
+      isUpdateAvailable: true,
+      updateInfo: manifest,
+    }),
+    downloadUpdate: async () => events.push("download"),
+    quitAndInstall: () => events.push("install"),
+  };
+  const client = new Updates({
+    install: true,
+    app: { getVersion: () => "0.6.2", isPackaged: true },
+    platform: "darwin",
+    arch: "arm64",
+    request: async (url) => {
+      assert.match(
+        url,
+        /^https:\/\/api.github.com\/repos\/zouravv\/open-skydive\/releases\?/,
+      );
+      return Response.json([mac]);
+    },
+    dialog: {
+      showMessageBox: async (opts) => {
+        events.push(opts.buttons[0]);
+        return { response: answers.shift() };
+      },
+    },
+    engine: () => engine,
+    busy: () => false,
+    beforeRestart: () => events.push("stop"),
+    ...overrides,
+  });
+  return { client, events, engine };
+}
+test("download and restart are separate user choices", async () => {
+  const { client, events, engine } = fixture([1, 0, 1, 0]);
+  await client.check();
+  assert.deepEqual(events, ["Download update"]);
+  await client.check();
+  assert.equal(engine.autoInstallOnAppQuit, false);
+  assert.equal(engine.autoDownload, false);
+  assert.ok(
+    events.includes(
+      "https://github.com/zouravv/open-skydive/releases/download/v0.10.1/",
+    ),
+  );
+  assert.ok(!events.includes("install"));
+  await client.check();
+  assert.equal(events.filter((e) => e === "download").length, 1);
+  assert.deepEqual(events.slice(-2), ["stop", "install"]);
+});
+test("Chinese update prompts preserve version numbers and the choice to defer", async () => {
+  for (const [locale, download, later] of [
+    ["zh-Hans", "下载更新", "稍后"],
+    ["zh-Hant", "下載更新", "稍後"],
+  ]) {
+    let prompt;
+    const { client, events } = fixture([], {
+      tr: (text, values) => translate(locale, text, values),
+      dialog: {
+        showMessageBox: async (options) => {
+          prompt = options;
+          return { response: 1 };
+        },
+      },
+    });
+    await client.check();
+    assert.deepEqual(prompt.buttons, [download, later]);
+    assert.match(prompt.message, /OpenSkydive 0\.10\.1/);
+    assert.match(prompt.detail, /0\.6\.2/);
+    assert.equal(prompt.cancelId, 1);
+    assert.deepEqual(events, []);
+  }
+});
+test("an active task blocks installation even if it starts inside the confirmation dialog", async () => {
+  let n = 0;
+  const { client, events } = fixture([0, 0], { busy: () => ++n > 1 });
+  await client.check();
+  assert.ok(!events.includes("install"));
+});
+test("a source build only opens the official release page", async () => {
+  let target;
+  const { client, events } = fixture([0], {
+    app: { getVersion: () => "0.6.2", isPackaged: false },
+    shell: {
+      openExternal: async (url) => {
+        target = url;
+      },
+    },
+  });
+  client.schedule(true);
+  assert.equal(client.enabled, false);
+  await client.check();
+  assert.equal(
+    target,
+    "https://github.com/zouravv/open-skydive/releases/tag/v0.10.1",
+  );
+  assert.deepEqual(events, ["View release"]);
+});
+test("daily checks notify once and never trigger a download or modal", async () => {
+  let shown = 0;
+  class Notification {
+    static isSupported() {
+      return true;
+    }
+    on() {}
+    show() {
+      shown++;
+    }
+  }
+  const { client, events } = fixture([], { Notification });
+  client.schedule(true);
+  try {
+    await client.check(false);
+    await client.check(false);
+  } finally {
+    client.schedule(false);
+  }
+  assert.equal(shown, 1);
+  assert.deepEqual(events, []);
+});
+
+test("findUpdate skips malformed releases without aborting the check", () => {
+  const found = findUpdate(
+    [
+      null,
+      { tag_name: "v9.0.0" },
+      { tag_name: "v9.1.0", assets: null },
+      { tag_name: "v9.2.0", assets: [null, { state: "uploaded", name: 123 }] },
+      mac,
+    ],
+    "0.6.2",
+    "darwin",
+    "arm64",
+  );
+  assert.equal(found.version, "0.10.1");
+});
+
+test("verifyManifest throws a manifest error for non-array or null-entry files", () => {
+  const target = findUpdate([mac], "0.6.1", "darwin", "arm64");
+  for (const bad of [
+    { files: "not-an-array" },
+    { files: {} },
+    { files: [manifest.files[0], null] },
+  ])
+    assert.throws(
+      () => verifyManifest({ ...manifest, ...bad }, target),
+      /manifest does not match/,
+    );
+});
+
+test("download progress ignores non-finite percentages and clamps valid ones", async () => {
+  const listeners = new Map();
+  const progress = [];
+  const { client } = fixture([0, 1], {
+    progress: (text) => progress.push(text),
+    engine: () => ({
+      on(event, fn) {
+        listeners.set(event, fn);
+      },
+      setFeedURL() {},
+      checkForUpdates: async () => ({
+        isUpdateAvailable: true,
+        updateInfo: manifest,
+      }),
+      downloadUpdate: async () => {
+        const emit = listeners.get("download-progress");
+        emit(null);
+        emit({ percent: null });
+        emit({ percent: undefined });
+        emit({ percent: NaN });
+        emit({ percent: -5 });
+        emit({ percent: 42.6 });
+        emit({ percent: 120 });
+      },
+      quitAndInstall() {},
+    }),
+  });
+  await client.check();
+  assert.deepEqual(
+    progress.filter((t) => t.startsWith("Downloading update")),
+    [
+      "Downloading update · 0%",
+      "Downloading update · 43%",
+      "Downloading update · 100%",
+    ],
+  );
+});
+
+test("an updater error while the restart prompt is open invalidates its confirmation", async () => {
+  const { client, engine, events } = fixture([0, 1, 1]);
+  let fail;
+  engine.on = (event, listener) => {
+    if (event === "error") fail = listener;
+  };
+  await client.check();
+  assert.ok(client.ready);
+
+  const prompt = Promise.withResolvers();
+  const show = client.dialog.showMessageBox;
+  client.dialog.showMessageBox = (options) =>
+    options.buttons[0] === "Restart and install"
+      ? prompt.promise
+      : show(options);
+  const restart = client.check();
+  fail(Error("Update unavailable"));
+  prompt.resolve({ response: 0 });
+  await restart;
+
+  assert.equal(client.ready, null);
+  assert.ok(events.includes("View releases"));
+  assert.ok(!events.includes("stop"));
+  assert.ok(!events.includes("install"));
+});
+
+test("the unsigned app never downloads an update and opens the release page", async () => {
+  const opened = [];
+  const { client, events } = fixture([0], {
+    install: undefined,
+    shell: { openExternal: async (url) => opened.push(url) },
+  });
+  await client.check();
+  assert.deepEqual(events, ["View release"]);
+  assert.deepEqual(opened, [
+    "https://github.com/zouravv/open-skydive/releases/tag/v0.10.1",
+  ]);
+});
