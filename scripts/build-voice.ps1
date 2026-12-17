@@ -15,7 +15,15 @@ if (-not (Test-Path "$src/.git")) {
   git -C $src remote add origin https://github.com/ggml-org/whisper.cpp
 }
 git -C $src fetch -q --depth 1 origin $commit
-git -C $src checkout -q $commit
+git -C $src checkout -q --force $commit
+
+# The speech detector runs tiny jobs. With its default four threads it spends
+# seconds waiting for them on a small laptop; one thread takes milliseconds.
+$source = "$src/src/whisper.cpp"
+$before = "/*.n_thread                = */ 4,"
+$text = [IO.File]::ReadAllText($source)
+if (-not $text.Contains($before)) { throw "The detector setting has moved." }
+[IO.File]::WriteAllText($source, $text.Replace($before, $before.Replace("4", "1")))
 
 # One self-contained program: no extra DLLs and no Visual C++ install needed.
 cmake -S $src -B "$src/build" -A x64 `
