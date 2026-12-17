@@ -20,6 +20,8 @@ const phrases = [
   "Zoom in",
   "Click the search box",
   "Open Chrome, go to YouTube and play some piano music",
+  "Open the downloads folder and show me the newest file",
+  "Scroll to the bottom of this page and click the button that says continue",
 ];
 const voices = ["Microsoft David Desktop", "Microsoft Zira Desktop"];
 const plain = (text) =>
@@ -78,6 +80,9 @@ function noise(level, seconds) {
           console.log(phrase, "→", text, `(${language}, ${ms} ms)`);
           if (language === "en" && plain(text) !== plain(phrase))
             missed.push(phrase + " → " + text);
+          // Repeating a phrase would repeat its actions.
+          assert(text.length < phrase.length * 1.3 + 8, "Repeated: " + text);
+          assert(ms < 9000, phrase + " took " + ms + " ms");
         }
       }
     for (const level of [0, 300, 3000, 12000])
@@ -87,7 +92,7 @@ function noise(level, seconds) {
           if (text) missed.push(`noise ${level}, ${seconds} s → ${text}`);
         }
     console.log("Missed:", missed);
-    assert(missed.length <= 1 && !missed.some((m) => m.startsWith("noise")));
+    assert(missed.length <= 2 && !missed.some((m) => m.startsWith("noise")));
   } finally {
     engine.stop();
   }

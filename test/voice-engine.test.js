@@ -109,6 +109,6 @@ test("speech requests use the included engine unless a port is set", async () =>
 
 test("long dictation keeps Whisper's full listening window", () => {
   assert.equal(audioContext(2 * 32000), 512);
-  assert.equal(audioContext(12 * 32000), 856);
+  assert.equal(audioContext(4 * 32000), 0);
   assert.equal(audioContext(28 * 32000), 0);
 });

@@ -224,10 +224,11 @@ function timeoutError(error, signal, ms, text, tr) {
   });
 }
 const whisperTimeout = 30000;
+// A narrow window makes short commands three times faster. Longer sentences
+// can repeat themselves in it, so they keep the full one.
 function audioContext(bytes) {
   const seconds = bytes / 32000; // 16 kHz, 16-bit mono
-  const steps = Math.max(512, Math.ceil(seconds * 50) + 256);
-  return steps < 1500 ? steps : 0;
+  return seconds <= 3 ? 512 : 0;
 }
 async function transcribe(wav, request, signal, language, tr) {
   const token = whisperLanguage(language);
@@ -245,8 +246,6 @@ async function transcribe(wav, request, signal, language, tr) {
   form.append("temperature", "0");
   form.append("language", token);
   form.append("translate", "false");
-  // Whisper otherwise studies a full 30 seconds, mostly silence, for a two
-  // second command. 50 steps cover one second; leave room for a clean ending.
   const context = audioContext(form.get("file").size);
   if (bundledVoice && context) form.append("audio_ctx", String(context));
   const hint = vocabulary[token];

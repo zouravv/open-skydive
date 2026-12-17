@@ -343,7 +343,12 @@ function settings() {
     liveModels,
     credentials: credentials(config, providerEnv),
     customBaseUrl: config.customBaseUrl || "",
-    language: languageCode(config.language),
+    // Knowing the language halves the wait for built-in voice. Suggest English
+    // on an English computer; the person can change it before saving.
+    language: languageCode(
+      config.language ??
+        (voiceEngine && /^en\b/i.test(app.getLocale()) ? "en" : undefined),
+    ),
     languages: languageCatalog(),
     preferences: config.preferences || "",
     slow: !!config.slow,
