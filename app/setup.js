@@ -751,6 +751,8 @@ async function openSettings(saved, reconnect = false) {
   $("loginUnavailable").hidden = !!prefs.startAtLoginAvailable;
   $("loginError").hidden = !prefs.startAtLoginError;
   $("loginError").textContent = prefs.startAtLoginError || "";
+  $("pointerMode").querySelector("[value=relaxed]").hidden =
+    prefs.platform === "linux";
   $("pointerMode").value = prefs.pointerMode;
   $("appVersion").textContent = "OpenSkydive " + prefs.version;
   $("updateRow").hidden = !prefs.packaged;

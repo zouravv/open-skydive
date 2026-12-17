@@ -257,6 +257,10 @@ test("a typed draft survives partial and final previews and submits as typed", a
   assert(elements.get("go").classList.contains("text"));
   await submit();
   assert.deepEqual(sent, [["command", "my draft"]]);
+  // The request stays readable while it runs.
+  assert.equal(input.placeholder, "my draft");
+  await ui("busy", true);
+  await ui("busy", false);
   assert.equal(input.placeholder, "Ask OpenSkydive…");
   await ui("reset");
 });

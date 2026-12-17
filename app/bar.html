@@ -334,16 +334,17 @@
           </p>
           <p id="loginError" role="alert" hidden></p>
           <label class="row" for="pointerMode">
-            Pointer tolerance
+            When I move the mouse
             <select id="pointerMode" aria-describedby="pointerHint">
+              <option value="relaxed">Keep working</option>
               <option value="sensitive">Sensitive · 5 px</option>
               <option value="standard">Standard · 10 px</option>
               <option value="controller">Controller · 16 px</option>
             </select>
           </label>
           <p id="pointerHint">
-            Choose Controller for stick drift. Larger movements still pause
-            OpenSkydive. Changes apply immediately.
+            “Keep working” lets you use the mouse during a task. The others stop
+            it when you move further than shown. Press Esc to stop at any time.
           </p>
           <div class="permission">
             <div>

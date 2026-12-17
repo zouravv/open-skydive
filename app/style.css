@@ -106,6 +106,9 @@ summary {
   line-height: 20px;
   text-overflow: ellipsis;
 }
+#prompt.heard::placeholder {
+  color: var(--ink);
+}
 ::placeholder {
   color: var(--muted);
   opacity: 1;

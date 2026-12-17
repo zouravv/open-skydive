@@ -205,8 +205,15 @@ class Subscription {
       this.shortcuts ??= new LocalCommands();
       this.request ??= fetch;
       this.speech.useLocalTranscription(
-        (audio, signal) =>
-          transcribe(audio, this.request, signal, this.language, this.tr),
+        (audio, signal, partial) =>
+          transcribe(
+            audio,
+            this.request,
+            signal,
+            this.language,
+            this.tr,
+            partial,
+          ),
         this.partial && ((text) => this.partial(text)),
       );
     }

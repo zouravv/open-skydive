@@ -1,3 +1,4 @@
+const { hasBundledVoice } = require("./local-services");
 // The renderer sends 20 ms mono PCM16 blocks at the provider’s native rate.
 function wave(data, rate = 24000) {
   const h = Buffer.alloc(44);
@@ -35,8 +36,11 @@ class Speech {
     this.submit = submit;
     this.reset();
   }
-  useLocalTranscription(recognize, onPartial) {
-    this.pauseBlocks = 13;
+  // The built-in engine is private to this app, so it can show words while
+  // someone is still talking and allow a natural pause inside a sentence.
+  useLocalTranscription(recognize, onPartial, smooth = hasBundledVoice()) {
+    this.smooth = smooth;
+    this.pauseBlocks = smooth ? 35 : 13;
     this.recognize = recognize;
     this.onPartial = onPartial;
   }
@@ -49,7 +53,11 @@ class Speech {
     this.partialRequest = null;
   }
   startPartial() {
-    if (!this.onPartial || this.parts.length < 12 || this.parts.length > 150)
+    if (
+      !this.onPartial ||
+      this.parts.length < 12 ||
+      this.parts.length > this.longest
+    )
       return;
     const controller = new AbortController();
     const request = { controller };
@@ -57,6 +65,7 @@ class Speech {
     this.recognize(
       wave(Buffer.concat(this.parts), this.rate),
       controller.signal,
+      true,
     )
       .then((text) => {
         if (this.partialRequest === request && text && text.trim())
@@ -103,8 +112,8 @@ class Speech {
       }
     } else {
       if (loud && this.pending) this.discardTranscript();
-      if (!loud) this.discardPartial();
-      if (loud && !this.partialRequest) {
+      if (!loud && !this.smooth) this.discardPartial();
+      if ((loud || (this.smooth && this.quiet < 6)) && !this.partialRequest) {
         this.partialBlocks++;
         if (this.partialBlocks >= 15) {
           this.partialBlocks = 0;
@@ -114,12 +123,17 @@ class Speech {
       this.quiet = loud ? 0 : this.quiet + 1;
       // Hide the bar while waiting for the end of speech. The screenshot itself
       // is still acquired at submission so a resumed sentence gets a fresh view.
-      if (this.quiet === this.pauseBlocks - 7) {
+      if (this.quiet === 6 + (this.smooth ? 0 : this.pauseBlocks - 13)) {
         this.prepare?.();
+        this.discardPartial();
         // Only Whisper can start early. Keep every action, screenshot and
         // remote request behind the normal end-of-speech boundary.
         // Limit repeat work on the local server during longer dictation.
-        if (this.recognize && this.parts.length <= 150 && this.attempts < 2) {
+        if (
+          this.recognize &&
+          this.parts.length <= this.longest &&
+          this.attempts < (this.smooth ? 4 : 2)
+        ) {
           this.attempts++;
           const controller = new AbortController();
           const clip = wave(Buffer.concat(this.parts), this.rate);
@@ -136,14 +150,23 @@ class Speech {
         }
       }
       if (this.quiet >= this.pauseBlocks || this.parts.length >= 1500) {
-        // The submitted turn now owns cancellation of the local request.
-        const pending = this.pending;
-        this.pending = null;
-        const audio = wave(Buffer.concat(this.parts), this.rate);
-        this.reset();
-        this.submit(audio, pending);
+        this.finish();
       }
     }
+  }
+  // Submit what was said so far. Nothing happens between commands.
+  finish() {
+    if (!this.active) return false;
+    // The submitted turn now owns cancellation of the local request.
+    const pending = this.pending;
+    this.pending = null;
+    const audio = wave(Buffer.concat(this.parts), this.rate);
+    this.reset();
+    this.submit(audio, pending);
+    return true;
+  }
+  get longest() {
+    return this.smooth ? 450 : 150;
   }
 }
 module.exports = { Speech, wave, isLoud, noTranscript };

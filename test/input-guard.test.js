@@ -187,7 +187,7 @@ test("pointer modes have bounded defaults even with malformed preferences", () =
     ["controller"],
     999,
   ]) {
-    assert.equal(pointerMode(mode, "win32"), "standard");
+    assert.equal(pointerMode(mode, "win32"), "relaxed");
     assert.equal(pointerMode(mode, "darwin"), "sensitive");
     assert.equal(pointerMode(mode, "linux"), "sensitive");
   }

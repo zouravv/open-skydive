@@ -119,8 +119,10 @@ const korean = {
   "Sensitive · 5 px": "민감 · 5 px",
   "Standard · 10 px": "표준 · 10 px",
   "Controller · 16 px": "컨트롤러 · 16 px",
-  "Choose Controller for stick drift. Larger movements still pause OpenSkydive. Changes apply immediately.":
-    "스틱 쏠림이 있다면 컨트롤러를 선택하세요. 허용 범위를 넘으면 OpenSkydive가 일시 정지됩니다. 변경 사항은 즉시 적용됩니다.",
+  "“Keep working” lets you use the mouse during a task. The others stop it when you move further than shown. Press Esc to stop at any time.":
+    "‘계속 작업’을 선택하면 작업 중에도 마우스를 쓸 수 있습니다. 다른 설정은 표시된 거리보다 많이 움직이면 멈춥니다. 언제든 Esc를 눌러 멈출 수 있습니다.",
+  "Keep working": "계속 작업",
+  "When I move the mouse": "마우스를 움직일 때",
   "Settings ↗": "설정 ↗",
   Restricted: "사용 제한됨",
   "Allow voice commands. Optional for typing.":
@@ -530,8 +532,10 @@ const simplifiedChinese = {
   "Sensitive · 5 px": "灵敏 · 5 像素",
   "Standard · 10 px": "标准 · 10 像素",
   "Controller · 16 px": "手柄 · 16 像素",
-  "Choose Controller for stick drift. Larger movements still pause OpenSkydive. Changes apply immediately.":
-    "摇杆有漂移时请选择“手柄”。移动幅度较大时，OpenSkydive 仍会暂停。更改立即生效。",
+  "“Keep working” lets you use the mouse during a task. The others stop it when you move further than shown. Press Esc to stop at any time.":
+    "“继续执行”允许您在任务进行时使用鼠标。其他选项会在移动超过所示距离时停止。随时按 Esc 停止。",
+  "Keep working": "继续执行",
+  "When I move the mouse": "移动鼠标时",
   "Settings ↗": "设置 ↗",
   Restricted: "受限",
   "Allow voice commands. Optional for typing.":
@@ -1028,8 +1032,10 @@ const traditionalChinese = {
   "Sensitive · 5 px": "靈敏 · 5 像素",
   "Standard · 10 px": "標準 · 10 像素",
   "Controller · 16 px": "控制器 · 16 像素",
-  "Choose Controller for stick drift. Larger movements still pause OpenSkydive. Changes apply immediately.":
-    "搖桿有飄移時請選擇「控制器」。移動幅度較大時，OpenSkydive 仍會暫停。變更立即生效。",
+  "“Keep working” lets you use the mouse during a task. The others stop it when you move further than shown. Press Esc to stop at any time.":
+    "「繼續執行」允許您在任務進行時使用滑鼠。其他選項會在移動超過所示距離時停止。隨時按 Esc 停止。",
+  "Keep working": "繼續執行",
+  "When I move the mouse": "移動滑鼠時",
   "Settings ↗": "設定 ↗",
   Restricted: "受限制",
   "Allow voice commands. Optional for typing.":

@@ -35,6 +35,8 @@ jobs:
         run: ./scripts/build-voice.ps1
       - name: Check spoken commands
         run: node scripts/check-voice.js
+      - name: Check the overlay bar
+        run: node node_modules/electron/install.js && npx electron scripts/check-overlay.js
       - name: Build the installer
         run: npm run installer
       - name: Install, use and remove the app

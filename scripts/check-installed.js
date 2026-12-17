@@ -108,6 +108,59 @@ async function until(check, what, ms = 40000) {
     () => run('/Done|Marked/.test($("answer").textContent)'),
     "label",
   );
+  const press = async (key) => {
+    for (const type of ["keyDown", "keyUp"])
+      await send("Input.dispatchKeyEvent", {
+        type,
+        key,
+        code: key,
+        windowsVirtualKeyCode: 13,
+        ...(type === "keyDown" ? { text: "\r" } : {}),
+      });
+  };
+  const answered = (what) =>
+    until(() => run('/Done|Marked/.test($("answer").textContent)'), what);
+  await run('status("");input.focus()');
+  await send("Input.insertText", { text: "label Hi" });
+  await press("Enter");
+  await answered("Enter to run the command");
+  console.log("Enter runs a command");
+  // Voice typing arrives as whole phrases and runs after a pause.
+  await run('status("");input.focus()');
+  await send("Input.insertText", { text: "label Dictated words" });
+  await answered("dictated phrase to run by itself");
+  assert.equal(await run("input.value"), "");
+  console.log("Dictation runs by itself");
+  // Keep moving the mouse during real work.
+  const jitter = spawn(
+    "powershell",
+    [
+      "-NoProfile",
+      "-Command",
+      `Add-Type -AssemblyName System.Windows.Forms
+for ($i = 0; $i -lt 1500; $i++) {
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point((300 + ($i * 37) % 500), (300 + ($i * 23) % 300))
+  Start-Sleep -Milliseconds 15
+}`,
+    ],
+    { stdio: "ignore" },
+  );
+  await wait(1500);
+  await run('sky.send("command","open notepad")');
+  await until(() => running("notepad.exe"), "Notepad");
+  await wait(2500);
+  for (const command of ["type still working", "scroll down", "press end"]) {
+    await run(`status("");sky.send("command",${JSON.stringify(command)})`);
+    await until(
+      () => run('!busy && !!$("answer").textContent'),
+      command + " to finish",
+    );
+    const answer = await run('$("answer").textContent');
+    console.log(command, "→", answer);
+    assert.match(answer, /Done/);
+  }
+  jitter.kill();
+  console.log("Kept working while the mouse moved");
   await run('sky.send("command","open chrome")');
   await until(() => running("chrome.exe"), "Chrome");
   console.log("Opened Chrome");

@@ -6,7 +6,12 @@ let spoken = "";
 let hint = defaultPrompt;
 function preview(text) {
   spoken = text;
-  input.placeholder = spoken || hint;
+  // Follow the newest words when a sentence is wider than the bar.
+  const tail = spoken.length > 36 ? spoken.slice(-35) : "";
+  input.placeholder = tail
+    ? "…" + tail.slice(tail.indexOf(" ") + 1)
+    : spoken || hint;
+  input.classList.toggle("heard", !!spoken);
 }
 function applyLanguage(settings) {
   const entry = settings.languages.find((l) => l.id === settings.language);
@@ -127,7 +132,31 @@ function fail(e) {
     tr(e.message.replace(/^Error invoking remote method '[^']+': Error: /, "")),
   );
 }
-input.oninput = () => {
+// Windows voice typing (Win + H) inserts whole phrases. Run them after a pause,
+// like speech into the microphone. Ordinary typing and pasting wait for Enter.
+let dictating = false;
+let dictationTimer;
+function watchDictation({ data, inputType } = {}) {
+  clearTimeout(dictationTimer);
+  const phrase = inputType !== "insertFromPaste" && (data || "");
+  if (!phrase || phrase.length < 2 || !input.value.trim()) dictating = false;
+  else if (/\S\s+\S/.test(phrase)) dictating = true;
+  if (dictating)
+    dictationTimer = setTimeout(() => {
+      dictating = false;
+      if ($("settings").hidden && input.value.trim())
+        $("command").requestSubmit();
+    }, 1500);
+}
+input.onkeydown = (e) => {
+  if (e.key !== "Enter" || e.isComposing) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  if (voice && !input.value.trim()) sky.send("finishSpeech");
+  else $("command").requestSubmit();
+};
+input.oninput = (event) => {
+  watchDictation(event);
   refresh();
   if (!prefs?.wayland && input.value.length === 1 && $("settings").hidden)
     sky.send("warm");
@@ -240,7 +269,9 @@ $("command").onsubmit = async (e) => {
   if (!$("settings").hidden) return;
   if (input.value.trim()) {
     clearTimeout(startErrorTimer);
-    preview("");
+    clearTimeout(dictationTimer);
+    dictating = false;
+    preview(input.value.trim());
     sky.send("command", input.value);
     input.value = "";
     refresh();
@@ -386,6 +417,7 @@ sky.on("ui", async (name, data) => {
       break;
     case "busy":
       if (data && !$("whisperHelp").hidden) status("");
+      if (busy && !data && !voice) preview("");
       busy = data;
       refresh();
       break;

@@ -1,8 +1,20 @@
 // Distances use the logical screen coordinates reported by the desktop.
-const limits = { sensitive: 5, standard: 10, controller: 16 };
+// "relaxed" never treats the mouse as a takeover. Clicks still go to their
+// own target, so it needs a driver that can move the pointer back at once.
+const limits = {
+  sensitive: 5,
+  standard: 10,
+  controller: 16,
+  relaxed: Infinity,
+};
 function pointerMode(value, platform = process.platform) {
-  if (typeof value === "string" && Object.hasOwn(limits, value)) return value;
-  return platform === "win32" ? "standard" : "sensitive";
+  if (
+    typeof value === "string" &&
+    Object.hasOwn(limits, value) &&
+    (value !== "relaxed" || platform !== "linux")
+  )
+    return value;
+  return platform === "win32" ? "relaxed" : "sensitive";
 }
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -51,10 +63,11 @@ function alignWindowsPointer(target, current, screen, move, mode) {
   move(physical);
   const observed = screen.getCursorScreenPoint();
   if (atTarget(observed)) return;
-  if (mode && !movedDuringAction(mode, target, observed)) {
-    move(physical);
-    if (atTarget(screen.getCursorScreenPoint())) return;
-  }
+  if (mode && !movedDuringAction(mode, target, observed))
+    for (let i = 0; i < (mode === "relaxed" ? 25 : 1); i++) {
+      move(physical);
+      if (atTarget(screen.getCursorScreenPoint())) return;
+    }
   throw Error("Paused · The pointer moved off target");
 }
 

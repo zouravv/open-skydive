@@ -10,6 +10,7 @@ function useBundledVoice(engine, env = process.env) {
   bundledVoice = env.OPEN_SKYDIVE_WHISPER_PORT ? null : engine;
   return bundledVoice;
 }
+const hasBundledVoice = () => !!bundledVoice;
 function endpoint(name, env = process.env) {
   if (name === "whisper" && bundledVoice?.url) return bundledVoice.url;
   if (!Object.hasOwn(ports, name)) throw Error("Unknown local service.");
@@ -230,7 +231,7 @@ function audioContext(bytes) {
   const seconds = bytes / 32000; // 16 kHz, 16-bit mono
   return seconds <= 3 ? 512 : 0;
 }
-async function transcribe(wav, request, signal, language, tr) {
+async function transcribe(wav, request, signal, language, tr, partial = false) {
   const token = whisperLanguage(language);
   if (!token)
     throw Error(
@@ -246,7 +247,8 @@ async function transcribe(wav, request, signal, language, tr) {
   form.append("temperature", "0");
   form.append("language", token);
   form.append("translate", "false");
-  const context = audioContext(form.get("file").size);
+  // Words shown while speaking only need to be quick.
+  const context = partial ? 512 : audioContext(form.get("file").size);
   if (bundledVoice && context) form.append("audio_ctx", String(context));
   const hint = vocabulary[token];
   if (hint) form.append("prompt", hint);
@@ -296,6 +298,7 @@ async function transcribe(wav, request, signal, language, tr) {
 }
 module.exports = {
   useBundledVoice,
+  hasBundledVoice,
   audioContext,
   WhisperUnavailable,
   studioId,

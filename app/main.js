@@ -591,8 +591,32 @@ function disarm() {
   clearInterval(monitor);
   monitor = null;
 }
+const relaxed = () => pointerMode(config.pointerMode) === "relaxed";
+// Wait for someone who is typing instead of stopping or mixing up the letters,
+// then return the keyboard to the window being controlled.
+async function yieldToUser(active, target) {
+  const deadline = Date.now() + 15000;
+  while (driver.typing()) {
+    let quiet = Date.now();
+    while (Date.now() - quiet < 300) {
+      await delay(40);
+      if (!active()) throw Error("Cancelled");
+      if (driver.typing()) quiet = Date.now();
+      if (Date.now() > deadline) throw Error("Paused · You took control");
+    }
+  }
+  const window = target || (bar.isFocused() && previous);
+  if (window && driver.active?.() !== window) {
+    if (bar.isFocused()) bar.blur();
+    driver.focus?.(window);
+    await delay(60);
+  }
+  if (!active()) throw Error("Cancelled");
+  if (bar.isFocused()) throw Error("Paused · You took control");
+}
 function arm() {
   disarm();
+  if (relaxed()) return;
   const moved = watchMovement(config.pointerMode);
   let reading = false;
   const id = (monitor = setInterval(
@@ -737,9 +761,11 @@ async function execute(steps, localOnly, resolveStep) {
   const bounds = compositor ? await driver.monitor() : primary().bounds;
   const mode = pointerMode(config.pointerMode);
   let last = await cursor(),
-    result = "";
+    result = "",
+    keyWindow = null;
   const check = async (reviewed = false) => {
     if (token !== epoch) throw Error("Cancelled");
+    if (mode === "relaxed") await yieldToUser(() => token === epoch, keyWindow);
     const current = await cursor();
     if (reviewed) last = current;
     if (token !== epoch) throw Error("Cancelled");
@@ -761,6 +787,7 @@ async function execute(steps, localOnly, resolveStep) {
       validate([s]);
     }
     const a = s.action;
+    keyWindow = null;
     if (token !== epoch) throw Error("Cancelled");
     const pointerInput = a.includes("click") || a === "scroll";
     let observed;
@@ -781,6 +808,7 @@ async function execute(steps, localOnly, resolveStep) {
     // select a window, but approval must never transfer to another one.
     const target =
       a === "type" || a === "press" ? await keyboardTarget(signal) : null;
+    if (process.platform === "win32") keyWindow = target;
     const checkKeys = async () => {
       if (
         target &&
@@ -903,6 +931,10 @@ async function execute(steps, localOnly, resolveStep) {
         a === "right_click" ? "right" : "left",
         a === "double_click" ? 2 : 1,
       );
+      if (visibility.through) {
+        await delay(55);
+        visibility.solid();
+      }
     }
     if (a === "scroll") {
       await check();
@@ -1011,7 +1043,7 @@ function connect() {
   function prepare() {
     if (!reviewing() && visibility.park()) {
       tray.setToolTip(voice ? listeningTip() : tr("OpenSkydive · Working"));
-      settled = delay(55);
+      settled = delay(visibility.overlay ? 120 : 55);
     }
   }
   return (live = new Client(key, {
@@ -1146,6 +1178,11 @@ ipcMain.on("stop", (event, reason) => {
 });
 ipcMain.on("quit", (event) => {
   if (event.sender === bar?.webContents) app.quit();
+});
+// Enter while speaking: don't wait for the pause that normally ends a command.
+ipcMain.on("finishSpeech", (event) => {
+  if (event.sender === bar?.webContents && voice && !reviewing())
+    live?.speech?.finish?.();
 });
 ipcMain.on("hide", () => {
   stop();
@@ -1448,7 +1485,10 @@ function windowFor(file, options) {
     },
     ...options,
   });
-  win.setAlwaysOnTop(true, "floating");
+  win.setAlwaysOnTop(
+    true,
+    process.platform === "win32" ? "screen-saver" : "floating",
+  );
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
@@ -1558,7 +1598,7 @@ else
       ...compact,
       ...(mac ? { type: "panel" } : type),
     });
-    visibility = new Visibility(bar);
+    visibility = new Visibility(bar, process.platform === "win32");
     if (waylandOnly)
       bar.on("blur", () => {
         previous = undefined;
@@ -1566,7 +1606,11 @@ else
     bar.setBounds(layout.place(primary().workArea, null, compact.height));
     if (process.platform === "win32")
       stopActiveWatch = watchActiveWindow(bar, () => {
-        previous = driver.active();
+        const active = driver.active();
+        // A newly opened window must not cover the bar.
+        if (active !== previous && bar.isVisible() && !reviewing())
+          bar.moveTop();
+        previous = active;
       });
     const toggle = () => {
       if (bar.isFocused()) {
