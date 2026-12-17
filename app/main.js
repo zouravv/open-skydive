@@ -807,7 +807,9 @@ async function runBatch(steps, localOnly, resolveStep) {
     throw Error("Paused · Another action is pending.");
   if (rehearsing()) {
     if (resolveStep)
-      throw Error(tr("Choose “Do it for me” in Preferences to run a workflow."));
+      throw Error(
+        tr("Choose “Do it for me” in Preferences to run a workflow."),
+      );
     return rehearse(steps, localOnly);
   }
   const token = (executing = epoch);
