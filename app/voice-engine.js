@@ -129,10 +129,40 @@ class VoiceEngine {
       })
         .then(async (res) => res.ok && (await res.json()).status === "ok")
         .catch(() => false);
-      if (healthy) return;
+      if (healthy) {
+        this.warm(session);
+        return;
+      }
       await delay(100);
     }
     throw Error("Voice could not start.");
+  }
+  // The first request is the slowest. Spend it on silence while the person is
+  // still speaking. A failure here is harmless.
+  warm(session) {
+    const wav = Buffer.alloc(44 + 32000);
+    wav.write("RIFF", 0);
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write("WAVEfmt ", 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(16000, 24);
+    wav.writeUInt32LE(32000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write("data", 36);
+    wav.writeUInt32LE(32000, 40);
+    const form = new FormData();
+    form.append("file", new Blob([wav]), "warm.wav");
+    form.append("audio_ctx", "512");
+    form.append("language", "en");
+    this.request(session.url + "/inference", {
+      method: "POST",
+      body: form,
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
+    }).catch(() => {});
   }
   end(session) {
     session.ended = true;

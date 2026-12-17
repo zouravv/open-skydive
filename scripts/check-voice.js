@@ -13,6 +13,8 @@ const phrases = {
   "Open calculator.": "open",
   "Open Chrome.": "open",
   "New tab.": "press",
+  "Open Chrome, go to YouTube and search for piano music, then play the first video.":
+    null,
 };
 (async () => {
   const engine = useBundledVoice(VoiceEngine.find());
@@ -20,7 +22,9 @@ const phrases = {
   const dir = mkdtempSync(join(tmpdir(), "open-skydive-voice-"));
   const start = performance.now();
   await ready("whisper");
-  console.log("Voice ready in", Math.round(performance.now() - start), "ms");
+  const readyMs = Math.round(performance.now() - start);
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  console.log("Voice ready in", readyMs, "ms");
   try {
     for (const [phrase, action] of Object.entries(phrases)) {
       const file = join(dir, "speech.wav");
@@ -41,8 +45,9 @@ $s.SetOutputToWaveFile('${file}', $f); $s.Speak('${phrase}'); $s.Dispose()`,
           language,
         );
         const ms = Math.round(performance.now() - begin);
+        if (!action) assert.match(text, /youtube.*piano music.*first video/i);
         console.log(phrase, "→", text, `(${language}, ${ms} ms)`);
-        if (language === "en")
+        if (language === "en" && action)
           assert.equal(local(text, "en", "win32")?.action, action, text);
       }
     }

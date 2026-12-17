@@ -4,6 +4,7 @@ const { EventEmitter } = require("node:events");
 const { VoiceEngine, modelFile } = require("../app/voice-engine");
 const {
   useBundledVoice,
+  audioContext,
   endpoint,
   ready,
   transcribe,
@@ -21,9 +22,11 @@ function fixture(healthy = () => true, overrides = {}) {
       return child;
     },
     request: async (url) =>
-      healthy(url)
-        ? Response.json({ status: "ok" })
-        : Response.json({ status: "loading model" }, { status: 503 }),
+      url.endsWith("/inference")
+        ? Response.json({ text: "" })
+        : healthy(url)
+          ? Response.json({ status: "ok" })
+          : Response.json({ status: "loading model" }, { status: 503 }),
     port: async () => 4321,
     bind() {},
     ...overrides,
@@ -80,8 +83,9 @@ test("speech requests use the included engine unless a port is set", async () =>
     });
     const text = await transcribe(
       "data:audio/wav;base64,AA==",
-      async (url) => {
+      async (url, { body }) => {
         urls.push(url);
+        assert.equal(body.get("audio_ctx"), "512");
         return Response.json({ text: " Scroll down." });
       },
       new AbortController().signal,
@@ -100,4 +104,10 @@ test("speech requests use the included engine unless a port is set", async () =>
   } finally {
     useBundledVoice(null, {});
   }
+});
+
+test("long dictation keeps Whisper's full listening window", () => {
+  assert.equal(audioContext(2 * 32000), 512);
+  assert.equal(audioContext(10 * 32000), 692);
+  assert.equal(audioContext(28 * 32000), 0);
 });

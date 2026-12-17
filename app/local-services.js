@@ -223,6 +223,11 @@ function timeoutError(error, signal, ms, text, tr) {
   });
 }
 const whisperTimeout = 30000;
+function audioContext(bytes) {
+  const seconds = bytes / 32000; // 16 kHz, 16-bit mono
+  const steps = Math.max(512, Math.ceil(seconds * 50) + 192);
+  return steps < 1500 ? steps : 0;
+}
 async function transcribe(wav, request, signal, language, tr) {
   const token = whisperLanguage(language);
   if (!token)
@@ -239,6 +244,10 @@ async function transcribe(wav, request, signal, language, tr) {
   form.append("temperature", "0");
   form.append("language", token);
   form.append("translate", "false");
+  // Whisper otherwise studies a full 30 seconds, mostly silence, for a two
+  // second command. 50 steps cover one second; leave room for a clean ending.
+  const context = audioContext(form.get("file").size);
+  if (bundledVoice && context) form.append("audio_ctx", String(context));
   const hint = vocabulary[token];
   if (hint) form.append("prompt", hint);
   const requestSignal = AbortSignal.any([
@@ -287,6 +296,7 @@ async function transcribe(wav, request, signal, language, tr) {
 }
 module.exports = {
   useBundledVoice,
+  audioContext,
   WhisperUnavailable,
   studioId,
   endpoint,

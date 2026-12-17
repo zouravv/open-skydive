@@ -99,15 +99,18 @@
       "LICENSE"
     ],
     "compression": "normal",
-    "toolsets": {
-      "nsis": "1.2.1"
-    },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
       "packElevateHelper": false,
       "artifactName": "OpenSkydive-${version}-win-${arch}-Setup.exe"
-    }
+    },
+    "electronLanguages": [
+      "en-US",
+      "ko",
+      "zh-CN",
+      "zh-TW"
+    ]
   },
   "devDependencies": {
     "@electron/asar": "4.3.4",
