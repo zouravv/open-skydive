@@ -120,17 +120,20 @@ test("only a held Enter waits and takeover prevents dispatch", async (t) => {
   const command = loadCommand(t, Client, driver, () => ({ x, y: 0 }));
   change = () => (active = "replacement-window");
   await command(null, "Describe the first picture");
+  // The Windows default keeps working while the mouse moves.
+  const paused = process.platform !== "win32";
   change = () => (x += 80);
   await command(null, "Describe the second picture");
-  assert.deepEqual(checks, [false, true, false, true]);
-  assert.deepEqual(attempts, []);
+  assert.deepEqual(checks, [false, true, false, paused]);
+  assert.deepEqual(attempts, paused ? [] : ["Describe the second picture"]);
+  attempts.length = 0;
 
   change = () => (held = false);
   await command(null, "Describe the third picture");
   // A button submit may have no foreground window as the bar blurs.
   active = null;
   await command(null, "Describe the fourth picture");
-  assert.deepEqual(checks, [false, true, false, true, false, false]);
+  assert.deepEqual(checks, [false, true, false, paused, false, false]);
   assert.deepEqual(attempts, [
     "Describe the third picture",
     "Describe the fourth picture",

@@ -223,7 +223,9 @@ function createSession({
   function arm() {
     disarm();
     if (!current) return;
-    const moved = watchMovement();
+    const moved = watchMovement(
+      process.platform === "win32" ? "standard" : undefined,
+    );
     let reading = false;
     const id = (monitor = setInterval(async () => {
       if (reading) return;

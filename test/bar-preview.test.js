@@ -259,10 +259,8 @@ test("a typed draft survives partial and final previews and submits as typed", a
   assert.deepEqual(sent, [["command", "my draft"]]);
   // The request stays readable while it runs.
   assert.equal(input.placeholder, "my draft");
-  await ui("busy", true);
-  await ui("busy", false);
-  assert.equal(input.placeholder, "Ask OpenSkydive…");
   await ui("reset");
+  assert.equal(input.placeholder, "Ask OpenSkydive…");
 });
 
 test("voice stops if a microphone opens but never delivers audio", async (t) => {

@@ -42,7 +42,9 @@ function createRunner({
   pointer,
   delay = sleep,
 }) {
-  const mode = pointerMode(pointer, platform);
+  // There is no bar or Stop button here, so moving the mouse stays a way out.
+  const chosen = pointerMode(pointer, platform);
+  const mode = chosen === "relaxed" ? "standard" : chosen;
   const windows = platform === "win32";
   // These drivers click wherever the pointer is, not at the point passed in.
   const exactClick = windows || platform === "linux";
