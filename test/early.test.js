@@ -248,6 +248,61 @@ test("a sentence of built-in commands needs no model", async () => {
   assert.deepEqual(commands.match("again"), { action: "scroll", dy: -900 });
 });
 
+test("live words start work, and a complete live transcript is final", async () => {
+  const { Speech } = require("../app/speech");
+  const calls = [];
+  const submitted = [];
+  const early = [];
+  const speech = new Speech(
+    () => speech.reset(),
+    (audio, pending) => submitted.push(pending),
+    undefined,
+    16000,
+  );
+  speech.onPause = (text) => early.push(text);
+  speech.useLocalTranscription(
+    (_, signal, partial) =>
+      new Promise((resolve) => calls.push({ signal, partial, resolve })),
+    () => {},
+    true,
+  );
+  const block = (level) => {
+    const data = Buffer.alloc(640);
+    for (let i = 0; i < 640; i += 2) data.writeInt16LE(level, i);
+    speech.push(data);
+  };
+  for (let i = 0; i < 19; i++) block(3000);
+  assert.equal(calls.length, 1);
+  for (let i = 0; i < 6; i++) block(0);
+  // The live request already holds the last word, so no second one is needed.
+  assert.equal(calls.length, 1);
+  calls[0].resolve("open chrome");
+  await tick();
+  assert.deepEqual(early, ["open chrome"]);
+  for (let i = 0; i < 25; i++) block(0);
+  assert.equal(submitted.length, 1);
+  assert.equal(calls[0].signal.aborted, false);
+  assert.equal(await submitted[0].result, "open chrome");
+});
+
+test("a dropped connection to the voice engine is tried again", async () => {
+  const { transcribe } = require("../app/local-services");
+  let tries = 0;
+  const text = await transcribe(
+    "data:audio/wav;base64,AAAA",
+    async () => {
+      if (tries++) return Response.json({ text: "Scroll down." });
+      throw Object.assign(Error("fetch failed"), {
+        cause: { code: "ECONNRESET" },
+      });
+    },
+    new AbortController().signal,
+    "en",
+  );
+  assert.equal(text, "Scroll down");
+  assert.equal(tries, 2);
+});
+
 test("only a known site's own pages open without review", () => {
   const review = (text) => needsReview({ action: "open", text });
   assert.equal(review("chrome"), false);

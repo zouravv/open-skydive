@@ -42,7 +42,11 @@ class WhisperGateway extends ChatCompletions {
           this.tr,
           partial,
         ),
-      this.partial && ((text) => this.partial(text)),
+      (this.partial || this.early) &&
+        ((text) => {
+          this.partial?.(text);
+          this.hear(text);
+        }),
     );
   }
   voiceReady() {

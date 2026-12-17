@@ -264,18 +264,28 @@ async function transcribe(wav, request, signal, language, tr, partial = false) {
       "Local Whisper took more than {seconds} seconds. Try a shorter command or a smaller Whisper model.",
       tr,
     );
-  const res = await request(endpoint("whisper") + "/inference", {
-    method: "POST",
-    body: form,
-    redirect: "error",
-    signal: requestSignal,
-  }).catch((error) => {
-    if (error.message === "fetch failed")
-      throw Error(
-        "Local Whisper disconnected. Restart whisper-server and try again.",
-      );
-    throw timeout(error);
-  });
+  const send = () =>
+    request(endpoint("whisper") + "/inference", {
+      method: "POST",
+      body: form,
+      redirect: "error",
+      signal: requestSignal,
+    });
+  // The server can close an idle connection just as it is used again.
+  // Transcribing the same clip twice is harmless, so try once more.
+  const res = await send()
+    .catch((error) => {
+      if (!["ECONNRESET", "UND_ERR_SOCKET"].includes(error?.cause?.code))
+        throw error;
+      return send();
+    })
+    .catch((error) => {
+      if (error.message === "fetch failed")
+        throw Error(
+          "Local Whisper disconnected. Restart whisper-server and try again.",
+        );
+      throw timeout(error);
+    });
   if (!res.ok)
     throw Error("Local speech recognition failed. Check whisper-server.");
   const data = await res.json().catch((error) => {

@@ -69,21 +69,28 @@ class Speech {
     )
       return;
     const controller = new AbortController();
-    const request = { controller };
+    const request = { controller, length: this.parts.length };
     this.partialRequest = request;
-    this.recognize(
+    request.result = this.recognize(
       wave(Buffer.concat(this.parts), this.rate),
       controller.signal,
       true,
-    )
+    );
+    request.result
       .then((text) => {
-        if (this.partialRequest === request && text && text.trim())
-          this.onPartial(text.trim());
+        if (this.partialRequest !== request || !text?.trim()) return;
+        this.onPartial(text.trim());
+        // Nothing was said since this clip, so these are all the words.
+        if (this.covers(request) && this.quiet >= 6)
+          this.onPause?.(text.trim());
       })
       .catch(() => {})
       .finally(() => {
         if (this.partialRequest === request) this.partialRequest = null;
       });
+  }
+  covers(request) {
+    return !!request && request.length >= this.spoken;
   }
   async transcript(audio, signal, pending) {
     if (pending) {
@@ -100,6 +107,7 @@ class Speech {
     this.partialBlocks = 0;
     this.attempts = 0;
     this.parts = [];
+    this.spoken = 0;
     this.loud = 0;
     this.quiet = 0;
     this.active = false;
@@ -130,11 +138,17 @@ class Speech {
         }
       }
       this.quiet = loud ? 0 : this.quiet + 1;
+      if (loud) this.spoken = this.parts.length;
       // Hide the bar while waiting for the end of speech. The screenshot itself
       // is still acquired at submission so a resumed sentence gets a fresh view.
       if (this.quiet === 6 + (this.smooth ? 0 : this.pauseBlocks - 13)) {
         this.prepare?.();
-        this.discardPartial();
+        // Keep a live transcript that already has the last word. For a short
+        // clip it is also the final one.
+        const complete = this.smooth && this.covers(this.partialRequest);
+        const reuse =
+          complete && this.parts.length <= 150 ? this.partialRequest : null;
+        if (!complete) this.discardPartial();
         // Only Whisper can start early. Keep every action, screenshot and
         // remote request behind the normal end-of-speech boundary.
         // Limit repeat work on the local server during longer dictation.
@@ -144,17 +158,18 @@ class Speech {
           this.attempts < (this.smooth ? 4 : 2)
         ) {
           this.attempts++;
-          const controller = new AbortController();
+          const controller = reuse?.controller ?? new AbortController();
+          // The pause owns it now, so ending the clip must not cancel it.
+          if (reuse) this.partialRequest = null;
           const clip = wave(Buffer.concat(this.parts), this.rate);
           // A timed-out clip already used the full Whisper budget. Report it
           // only if this pause ends the sentence. Other failures can retry.
           const pending = { controller };
-          pending.result = this.recognize(clip, controller.signal).catch(
-            (error) => {
-              if (error?.cause?.name === "TimeoutError")
-                pending.timeout = error;
-            },
-          );
+          pending.result = (
+            reuse?.result ?? this.recognize(clip, controller.signal)
+          ).catch((error) => {
+            if (error?.cause?.name === "TimeoutError") pending.timeout = error;
+          });
           this.pending = pending;
           pending.result.then((text) => this.paused(pending, text));
         }
