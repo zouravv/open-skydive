@@ -1,5 +1,6 @@
 const { conversation } = require("./conversation");
-const { LocalCommands, validate, tool } = require("./commands");
+const { LocalCommands, sequence, validate, tool } = require("./commands");
+const { clauses } = require("./early");
 const { pointTarget } = require("./controls/map");
 const { instructions } = require("./realtime");
 
@@ -176,10 +177,11 @@ class LocalVision {
           if (!signal.aborted) this.done(result);
           return;
         }
-        if (step) {
-          const result = await this.act(validate([step]), true);
+        const steps = step ? [step] : sequence(clauses(text), this.language);
+        if (steps) {
+          const result = await this.act(validate(steps), true);
           if (signal.aborted) return;
-          this.shortcuts.completed(step);
+          this.shortcuts.completed(steps.at(-1));
           this.done(result || "Done · " + text);
           return;
         }

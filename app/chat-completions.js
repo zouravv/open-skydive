@@ -213,7 +213,7 @@ class ChatCompletions {
       // The last clause can still grow: "scroll down" → "scroll down a little".
       if (paused && last && step.action !== "open") return;
       job.clauses.push(part);
-      await this.run(job, step, true);
+      await this.perform(job, step, true);
       if (stopped()) return;
     }
     const rest = ready.slice(job.clauses.length);
@@ -228,7 +228,7 @@ class ChatCompletions {
     if (job.model) job.revise();
     else this.work(job);
   }
-  async run(job, step, localOnly) {
+  async perform(job, step, localOnly) {
     const result = await (localOnly
       ? this.act(validate([step]), true)
       : this.act([step]));
@@ -297,7 +297,7 @@ class ChatCompletions {
     if (fits && !rest.length) this.complete(job, "Done · " + text);
     else if (steps) {
       for (const step of steps) {
-        await this.run(job, step, true);
+        await this.perform(job, step, true);
         if (job.turn.signal.aborted) return true;
       }
       this.shortcuts.completed(steps.at(-1));
@@ -406,7 +406,7 @@ class ChatCompletions {
         if (stale()) return;
         try {
           const [valid] = validate([step]);
-          const result = await this.run(job, valid);
+          const result = await this.perform(job, valid);
           if (result) state.results.push(result);
           state.stop = this.stuck?.();
           if (state.stop) state.skipped = true;

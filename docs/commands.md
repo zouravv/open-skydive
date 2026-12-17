@@ -169,7 +169,7 @@ With built-in voice or local Whisper, OpenSkydive follows your words as you say 
 - Clicks and typing wait until you finish, unless they belong to a finished instruction and you turned approvals off for them. Sending, deleting, buying and similar requests always wait for the whole sentence.
 - Talk or type during a task to change it. Work pauses until the new words are clear. Noise lets it continue. “Stop” ends it.
 
-Starting early can use extra model requests when a sentence changes. Turn it off in **Settings → Voice**. Realtime connections and a ChatGPT plan handle speech themselves and do not use this setting.
+Starting early can use extra model requests when a sentence changes. Turn it off in **Settings → Voice**. Realtime connections, a ChatGPT plan and models on this computer do not use this setting.
 
 On Windows, hold **Ctrl + Shift + Space** to talk and let go when you finish. A quick tap keeps listening.
 
