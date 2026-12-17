@@ -354,7 +354,7 @@ function settings() {
     slow: !!config.slow,
     reviewMode: config.reviewMode || "all",
     shareControls: config.shareControls === true,
-    pointerMode: pointerMode(config.pointerMode),
+    pointerMode: pointerMode(config.pointerMode, process.platform),
     speed: config.speed || "",
     shortcut,
     startAtLogin: loginStatus.enabled,
@@ -591,7 +591,8 @@ function disarm() {
   clearInterval(monitor);
   monitor = null;
 }
-const relaxed = () => pointerMode(config.pointerMode) === "relaxed";
+const relaxed = () =>
+  pointerMode(config.pointerMode, process.platform) === "relaxed";
 // Wait for someone who is typing instead of stopping or mixing up the letters,
 // then return the keyboard to the window being controlled.
 async function yieldToUser(active, target) {
@@ -759,7 +760,7 @@ async function execute(steps, localOnly, resolveStep) {
   const token = epoch;
   const { signal } = guard;
   const bounds = compositor ? await driver.monitor() : primary().bounds;
-  const mode = pointerMode(config.pointerMode);
+  const mode = pointerMode(config.pointerMode, process.platform);
   let last = await cursor(),
     result = "",
     keyWindow = null;
